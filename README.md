@@ -14,16 +14,16 @@ The Origin column says who wrote a change and where it stands upstream: **merged
 
 | Change | Origin |
 |---|---|
-| An invite for several services is a checklist. Plex is one step and every other service shares one account step, each can be done or skipped, and the link picks up where it left off on another device | This fork. Fork only |
-| Shared invites: each person proves their email with a code, and each person has their own progress and their own row on the invite card | This fork. Fork only |
-| A service the person already has counts as done on the account step, so adding one more piece to someone who has two does not get stuck. Email matches ignore case | This fork. Fork only |
-| Create Invitation as four steps (Who, How long, What they get, Review), with Multi-use and Supporter options and a link expiry that defaults to a week. The Review step warns when nothing ends the access | This fork. Fork only |
-| "Who is this for" on an invite, kept with who created it | This fork. Fork only |
-| "Access ends on" date on an invite | This fork. Fork only |
-| Advice on the invite form for combinations that do not work (Plex mixed with services that skip the password step) | This fork. Fork only |
-| Server notes and links shown to the person once they are set up. The address shows after each step, and the notes on the last page | This fork. Fork only |
-| A checklist invite opens on a welcome page first: the household name, who the invite is from, the pieces it covers and a Get started button | This fork. Fork only |
-| Every invite ends on a You're all set page, with one card per service that was set up (its address and note) and who to ask, instead of a redirect to the help page | This fork. Fork only |
+| An invite for several services is a checklist. Plex is one step and every other service shares one account step, each can be done or skipped, and the link picks up where it left off on another device | This fork. Not sent yet |
+| Shared invites: each person proves their email with a code, and each person has their own progress and their own row on the invite card | This fork. Not sent yet |
+| A service the person already has counts as done on the account step, so adding one more piece to someone who has two does not get stuck. Email matches ignore case | This fork. Not sent yet |
+| Create Invitation as four steps (Who, How long, What they get, Review), with Multi-use and Supporter options and a link expiry that defaults to a week. The Review step warns when nothing ends the access | This fork. Not sent yet |
+| "Who is this for" on an invite, kept with who created it | This fork. Not sent yet |
+| "Access ends on" date on an invite | This fork. Not sent yet |
+| Advice on the invite form for combinations that do not work (Plex mixed with services that skip the password step) | This fork. Not sent yet |
+| Server notes and links shown to the person once they are set up. The address shows after each step, and the notes on the last page | This fork. Not sent yet |
+| A checklist invite opens on a welcome page first: the household name, who the invite is from, the pieces it covers and a Get started button | This fork. Not sent yet |
+| Every invite ends on a You're all set page, with one card per service that was set up (its address and note) and who to ask, instead of a redirect to the help page | This fork. Not sent yet |
 | Share button beside Copy on a new invite | This fork. Not sent yet |
 | A Plex and Audiobookshelf invite gives the Audiobookshelf account the invite's libraries | This fork. Not sent yet |
 | The join page shows posters only from the invite's own servers | This fork. Not sent yet |
@@ -35,30 +35,31 @@ The Origin column says who wrote a change and where it stands upstream: **merged
 |---|---|
 | A user whose expiry disable failed is kept instead of deleted | This fork, merged upstream as [#1478](https://github.com/wizarrrr/wizarr/pull/1478) |
 | A saved future expiry switches a disabled account back on, and Extend everyone does the same for everyone it extends | This fork. Not sent yet |
-| Switch off and Switch on on the Users card, with a spinner while it runs, and a switched-off account's service pills struck through | This fork. Fork only |
-| A failed join shows as failed on both the invite card and the Users card | This fork. Fork only |
+| Switch off and Switch on on the Users card, with a spinner while it runs, and a switched-off account's service pills struck through | This fork. Not sent yet |
+| A failed join shows as failed on both the invite card and the Users card | This fork. Not sent yet |
 | Deleting a user from one server keeps the row when that server did not confirm the delete | This fork, open upstream as [#1488](https://github.com/wizarrrr/wizarr/pull/1488) (issue [#1487](https://github.com/wizarrrr/wizarr/issues/1487)) |
 | Protected accounts: a Protected setting per person, and one check inside the service layer that refuses delete, switch off and remove for a protected account on the admin pages, the API and the expiry job. The refusal is logged and switching back on is never refused | This fork. Not sent yet |
-| Addresses on a protected list (Settings > General) are skipped by expiry and by invite redemption, and refused by the check above | This fork. Fork only |
-| Users cards: a red border when access ends within 30 days or has ended, a dashed amber one when nothing ends it | This fork. Fork only |
-| Library ticks: libraries found by a scan start unticked, and a Navidrome server's first scan ticks what Navidrome offers to new users | This fork. Fork only |
+| Addresses on a protected list (Settings > General) are skipped by expiry and by invite redemption, and refused by the check above | This fork. Not sent yet |
+| Users cards: a red border when access ends within 30 days or has ended, a dashed amber one when nothing ends it | This fork. Not sent yet |
+| Library ticks: libraries found by a scan start unticked, and a Navidrome server's first scan ticks what Navidrome offers to new users | This fork. Not sent yet |
 
 ### Servers
 
 | Change | Origin |
 |---|---|
-| Navidrome: Wizarr talks to Navidrome's own API, takes the libraries from the invite and uses one username and password form (shared with RomM) | This fork. Fork only |
-| A `provisioning_hook` server type: Wizarr calls a small executor you run to grant, disable and remove access on a service Wizarr has no client for. The household uses it for a book library | This fork. Fork only |
+| Navidrome: Wizarr talks to Navidrome's own API, takes the libraries from the invite and uses one username and password form (shared with RomM) | This fork. Not sent yet |
+| A `provisioning_hook` server type: Wizarr calls a small executor you run to grant, disable and remove access on a service Wizarr has no client for. The household uses it for a book library | This fork. Not sent yet |
 | Each client declares what it needs (sign-in kind, form fields, password strength), and the join code reads that instead of checking server types | This fork, open upstream as [#1490](https://github.com/wizarrrr/wizarr/pull/1490) |
-| Audiobookshelf accounts are made with an explicit list of libraries, never "all" by default | This fork. Fork only |
-| Add Server: the scan lists only the scanned server, credentials stay in the form after a failed test, the URL is trimmed | This fork. Fork only |
+| Audiobookshelf accounts are made with an explicit list of libraries, never "all" by default | This fork. Not sent yet |
+| Add Server: the scan lists only the scanned server, credentials stay in the form after a failed test, the URL is trimmed | This fork. Not sent yet |
 
 ### Admin and accounts
 
 | Change | Origin |
 |---|---|
-| Cloudflare Access signs in as your own admin account, with a Name on admin accounts, and a read-only Access status card on Settings > Admins | This fork. Fork only |
-| An audit log: one INFO line per account change, with who did it | This fork, open upstream as [#1489](https://github.com/wizarrrr/wizarr/pull/1489). The rotating log file next to the database is fork only |
+| Cloudflare Access signs in as your own admin account, with a Name on admin accounts | This fork. Not sent yet |
+| A read-only Access status card on Settings > Admins | This fork. Fork only |
+| An audit log: one INFO line per account change, with who did it | This fork, open upstream as [#1489](https://github.com/wizarrrr/wizarr/pull/1489). The rotating log file next to the database is not sent yet |
 | Enter on Settings > General saves instead of opening Create API Key | This fork, open upstream as [#1486](https://github.com/wizarrrr/wizarr/pull/1486) (issue [#1485](https://github.com/wizarrrr/wizarr/issues/1485)) |
 | `RATELIMIT_ENABLED`: limits per visitor, using the client address from upstream's `TRUST_PROXY_HEADERS` when behind a proxy | This fork. Not sent yet |
 
@@ -88,13 +89,13 @@ Anything here that is not specific to this household belongs upstream, and goes 
 
 Open: [#1486](https://github.com/wizarrrr/wizarr/pull/1486), [#1488](https://github.com/wizarrrr/wizarr/pull/1488), [#1489](https://github.com/wizarrrr/wizarr/pull/1489) and [#1490](https://github.com/wizarrrr/wizarr/pull/1490), described above. Issue [#1480](https://github.com/wizarrrr/wizarr/issues/1480) (a deleted user leaves its empty Identity row behind) is open with no PR. [#1426](https://github.com/wizarrrr/wizarr/pull/1426) was closed, because upstream removed the panel it fixed.
 
-What stays in the fork is the invite checklist and everything built on it, the Navidrome and hook server types, and anything that only makes sense for a household running several services. The rest waits its turn. I send them in small batches, so a maintainer is never looking at a pile.
+The aim is for almost nothing to stay here: the build workflow and the read-only Access status card are the two things outside upstream's scope. The invite checklist and everything built on it is meant to go upstream as an opt-in mode once #1490 is through, and the rest follows. I send them in small batches, so a maintainer is never looking at a pile.
 
 ## How it is maintained
 
-Images publish to `ghcr.io/splitsec2/wizarr:sha-<7>` from `build/fork-images`. That branch is a released upstream tag with each fork branch cherry-picked on top in a fixed order, then the CI commit. A script assembles it, runs ruff, format, djlint, a type check that must be no worse than upstream's and upstream's test suite on the combined tree, and only then pushes. PR branches are never rebased or force-pushed once a PR is open.
+Images publish to `ghcr.io/splitsec2/wizarr:sha-<7>` from `build/fork-images`. That branch is a base tag (`fork/base-r<N>`, the previous build) with any branch not yet in it cherry-picked on top in a fixed order, then the CI commit. Each published build is tagged as the next base. A script assembles it, runs ruff, format, djlint, a type check that must be no worse than upstream's and upstream's test suite on the combined tree, and only then pushes. PR branches are never rebased or force-pushed once a PR is open.
 
-The build sits on upstream `v2026.10.1` and has not moved to newer upstream yet. Upstream restructured the Create Invitation modal since then, and the fork's four-step version of it has to be reconciled first.
+The build sits on upstream `main` as merged on 2026-10-17, which is after `v2026.10.1`. What upstream has added since is translation refreshes.
 
 Rollback is the previous `sha-<7>` tag, or upstream's own image. A build that carries a database migration needs the matching pre-migration database copy restored first.
 
