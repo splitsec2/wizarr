@@ -19,7 +19,7 @@ from flask import current_app
 
 from app.extensions import db
 from app.models import Identity, MediaServer, Settings, User
-from app.services import account_guard
+from app.services import account_guard, outbound
 from app.services import account_guard_address_rule as _address_rule  # noqa: F401  (registers the rule)
 from app.services.account_guard import AccountProtected
 from app.services.audit import audit_remote
@@ -274,6 +274,8 @@ def check_server_connection(server_type: str, url: str, token: str) -> tuple[boo
     client_class = CLIENTS.get(server_type)
     if client_class is None:
         return False, f"Unknown server type '{server_type}'"
+    if problem := outbound.url_error(url):
+        return False, problem
     return client_class.check_connection(url, token)
 
 

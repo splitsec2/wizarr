@@ -62,6 +62,7 @@
             <form class="space-y-6"
                   action="{{ form_action or url_for('public.join') }}"
                   method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               {% if form_action and not code_error %}
                 {# Already inside an invite: the code is known, nothing to type. #}
                 <input type="hidden" name="code" id="code" value="{{ code }}">

@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from app.services.media.user_details import MediaUserDetails
 
-import requests
 import structlog
 from sqlalchemy import func, or_
 
@@ -17,6 +16,7 @@ from .client_base import (
     EMAIL_RE,
     ClientCapabilities,
     RestApiMixin,
+    get_http_session,
     register_media_client,
 )
 from .utils import library_name_selected
@@ -74,7 +74,7 @@ class KomgaClient(RestApiMixin):
         try:
             if url and token:
                 headers = {"X-API-Key": token}
-                response = requests.get(
+                response = get_http_session().get(
                     f"{url.rstrip('/')}/api/v1/libraries", headers=headers, timeout=10
                 )
                 response.raise_for_status()

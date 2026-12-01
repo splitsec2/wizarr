@@ -7,9 +7,13 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
+import pytest
+
 from app.extensions import db
 from app.models import AdminAccount, Invitation, Library, MediaServer, Settings
+from app.services.media import plex as plex_service
 from app.services.media.audiobookshelf import AudiobookshelfClient
+from tests.test_invite_password_step import FakePlexAccount, FakePlexClient, NoThread
 
 
 class _Recorder:
@@ -92,18 +96,35 @@ class _AbsClient:
         self.granted = (user_id, invitation.code, allow_downloads)
 
 
-def test_password_step_grants_the_invite_libraries(client, session):
+@pytest.fixture
+def fake_plex(monkeypatch):
+    monkeypatch.setattr(plex_service, "MyPlexAccount", FakePlexAccount)
+    monkeypatch.setattr(plex_service, "PlexClient", FakePlexClient)
+    monkeypatch.setattr(plex_service, "_invite_user", lambda *args: None)
+    monkeypatch.setattr(plex_service, "_post_join_setup", lambda *args: None)
+    monkeypatch.setattr(plex_service.threading, "Thread", NoThread)
+    monkeypatch.setattr(plex_service, "notify", lambda *args, **kwargs: None)
+    monkeypatch.setattr(FakePlexAccount, "during_next_sign_in", None)
+
+
+def test_password_step_grants_the_invite_libraries(client, session, fake_plex):
     admin = AdminAccount(username="admin")
     admin.set_password("password")
     db.session.add_all([admin, Settings(key="admin_username", value="admin")])
+    plex = MediaServer(
+        name="Plex", server_type="plex", url="http://plex:32400", api_key="plex"
+    )
     server, libs = _abs_server(session)
     invitation = Invitation(code="ABSLIBS1", used=False, allow_downloads=True)
-    invitation.servers.append(server)
+    invitation.servers.extend([plex, server])
     invitation.libraries = libs[:1]
     db.session.add(invitation)
     db.session.commit()
-    with client.session_transaction() as sess:
-        sess["invite_code"] = "ABSLIBS1"
+
+    # The password step follows the Plex sign-in: the account takes the name
+    # and the email of the Plex user.
+    joined = client.post("/join", data={"code": "ABSLIBS1", "token": "token-listener"})
+    assert joined.headers["Location"] == "/j/ABSLIBS1/password"
 
     abs_client = _AbsClient()
     with patch(
@@ -112,12 +133,7 @@ def test_password_step_grants_the_invite_libraries(client, session):
     ):
         response = client.post(
             "/j/ABSLIBS1/password",
-            data={
-                "username": "listener",
-                "email": "listener@example.com",
-                "password": "password123",
-                "confirm": "password123",
-            },
+            data={"password": "password123", "confirm": "password123"},
         )
 
     assert response.status_code == 302

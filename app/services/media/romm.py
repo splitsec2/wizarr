@@ -19,6 +19,7 @@ from .client_base import (
     EMAIL_RE,
     ClientCapabilities,
     RestApiMixin,
+    get_http_session,
     register_media_client,
 )
 
@@ -106,7 +107,7 @@ class RommClient(RestApiMixin):
                 # RomM uses basic auth with token as password
                 auth_header = base64.b64encode(f"admin:{token}".encode()).decode()
                 headers = {"Authorization": f"Basic {auth_header}"}
-                response = requests.get(
+                response = get_http_session().get(
                     f"{url.rstrip('/')}/api/platforms", headers=headers, timeout=10
                 )
                 response.raise_for_status()

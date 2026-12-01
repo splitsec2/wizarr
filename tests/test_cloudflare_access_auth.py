@@ -1,7 +1,7 @@
 """
 With CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD set, admin access needs a valid
 Cloudflare Access token in Cf-Access-Jwt-Assertion on every request. A session
-cookie alone, a token for another app, an expired or forged token, or a request
+cookie alone, a token for another app, an expired token, a token with a wrong signature, or a request
 that never went through Access must not reach the admin pages.
 
 The token's email signs in as the admin account linked to it; an email no
@@ -132,7 +132,7 @@ def test_login_without_token_is_refused(client, session, access_mode):
             ),
             id="expired",
         ),
-        pytest.param(_token(key=OTHER_KEY), id="forged signature"),
+        pytest.param(_token(key=OTHER_KEY), id="wrong signature"),
         pytest.param(_token(exp=None), id="no expiry"),
         pytest.param("not-a-jwt", id="garbage"),
     ],
@@ -194,7 +194,7 @@ def test_without_access_mode_disable_builtin_auth_still_works(
 def test_login_is_the_linked_account(client, session, access_mode, linked_admin):
     client.get("/login", headers=_headers(_token()))
     with client.session_transaction() as sess:
-        assert sess["_user_id"] == str(linked_admin.id)
+        assert sess["_user_id"] == linked_admin.get_id()
 
 
 def test_email_match_ignores_case(client, session, access_mode, linked_admin):

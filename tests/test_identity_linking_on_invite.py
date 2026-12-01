@@ -2,6 +2,8 @@
 each service holds (a Plex account's email often differs from the one given for
 the other services)."""
 
+from typing import Any, cast
+
 import pytest
 
 from app.extensions import db
@@ -28,7 +30,7 @@ def _invite(code, unlimited):
 
 def _make(server, email, code, username="u", person_email=None):
     user = MediaClient._create_user_with_identity_linking(
-        None,
+        cast(Any, None),
         {
             "username": username,
             "email": email,
@@ -57,7 +59,9 @@ def test_shared_invite_links_plex_to_the_proven_email(servers):
     b = _make(abs_server, "b@work.example", "SHARED01")
     a = _make(plex, "a@gmail.example", "SHARED01", person_email="b@work.example")
     assert a.identity_id is not None
-    assert a.identity_id == db.session.get(User, b.id).identity_id
+    b_row = db.session.get(User, b.id)
+    assert b_row is not None
+    assert a.identity_id == b_row.identity_id
 
 
 def test_shared_invite_links_when_plex_comes_first(servers):

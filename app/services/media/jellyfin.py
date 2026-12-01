@@ -2,7 +2,6 @@ import logging
 from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
-import requests
 import structlog
 from sqlalchemy import func, or_
 
@@ -15,6 +14,7 @@ from .client_base import (
     EMAIL_RE,
     ClientCapabilities,
     RestApiMixin,
+    get_http_session,
     register_media_client,
 )
 from .utils import library_name_selected, newest_first
@@ -90,7 +90,7 @@ class JellyfinClient(RestApiMixin):
         """
         try:
             if url and token:
-                response = requests.get(
+                response = get_http_session().get(
                     f"{url.rstrip('/')}/Library/MediaFolders",
                     headers=media_browser_auth_headers(token),
                     timeout=10,

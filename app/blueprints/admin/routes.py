@@ -142,7 +142,7 @@ def now_playing_cards():
 # Invitations – landing page
 @admin_bp.route("/invite", methods=["GET", "POST"])
 @login_required
-@limiter.limit("30 per minute")
+@limiter.limit("30 per minute", methods=["POST"])
 def invite():
     if not request.headers.get("HX-Request"):
         return redirect(url_for(".dashboard"))
@@ -622,15 +622,6 @@ def _sort_groups_by_expiry(keys, order, earliest):
     return keys
 
 
-def _delete_unless_protected(user_id: int) -> bool:
-    """Delete one user; a protected account stays (and the table shows it)."""
-    try:
-        delete_user(user_id)
-    except AccountProtected:
-        return False
-    return True
-
-
 @admin_bp.route("/users/table")
 @login_required
 def users_table():
@@ -638,13 +629,6 @@ def users_table():
     order = request.args.get("order", "name_asc")
     query_text = request.args.get("q", "").lower()
     page = max(request.args.get("page", default=1, type=int) or 1, 1)
-    # single or multi delete
-    if uid := request.args.get("delete"):
-        _delete_unless_protected(int(uid))
-    if multi := request.args.get("delete_multi"):
-        for uid in multi.split(","):
-            if uid.isdigit():
-                _delete_unless_protected(int(uid))
 
     # 1. Get only the columns that grouping and sorting need, for all users
     #    that match the filters. This is cheap also for thousands of users.
@@ -1877,22 +1861,23 @@ def expiring_users_table():
         )
 
 
-@admin_bp.route("/hx/users/sync")
+@admin_bp.post("/hx/users/sync")
 @login_required
 def sync_users():
     """Sync users from media servers when the local copy is old.
 
-    The Users page calls this route on each visit. The service syncs a server
-    only when its last sync is older than the maximum age, or when the request
-    has ``force=1`` (the "Sync" button). The response sends the
-    ``refreshUserTable`` trigger only when a sync ran, so the table does not
-    render again when nothing changed.
+    The Users page calls this route on each visit (a POST, because a sync
+    writes to the database). The service syncs a server only when its last
+    sync is older than the maximum age, or when the request has ``force=1``
+    (the "Sync" button). The response sends the ``refreshUserTable`` trigger
+    only when a sync ran, so the table does not render again when nothing
+    changed.
     """
     from app.services.media.service import sync_users as sync_media_users
 
-    force = request.args.get("force", "").lower() in ("1", "true", "yes", "on")
+    force = request.values.get("force", "").lower() in ("1", "true", "yes", "on")
     try:
-        server_id = request.args.get("server")
+        server_id = request.values.get("server")
 
         if server_id:
             srv = db.session.get(MediaServer, int(server_id))

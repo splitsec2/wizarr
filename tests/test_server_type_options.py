@@ -93,7 +93,7 @@ def test_editing_a_navidrome_server_keeps_its_type(admin_client, session):
     # from changes with the route's wiring, the login request does not.
     ok = Mock(status_code=200, url="http://navidrome.local:4533/auth/login")
     ok.json.return_value = {"token": "jwt", "isAdmin": True}
-    with patch("app.services.servers.requests.post", return_value=ok) as check:
+    with patch("app.services.outbound.post", return_value=ok) as check:
         resp = admin_client.post(
             f"/settings/servers/{server.id}/edit",
             data={

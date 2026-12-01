@@ -19,6 +19,7 @@
   {% set button_class = "block w-full py-3 px-6 text-white font-semibold text-center bg-gradient-to-r from-primary to-primary_hover hover:from-primary_hover hover:to-primary rounded-xl transition-all duration-200 shadow-lg focus:ring-4 focus:ring-primary/30 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed" %}
   {% if finish_url %}
     <form method="post" action="{{ finish_url }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="{{ button_class }}">{{ _("Continue") }}</button>
     </form>
   {% else %}

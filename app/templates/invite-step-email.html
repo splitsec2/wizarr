@@ -15,6 +15,7 @@
         onsubmit="this.querySelectorAll('button[type=submit]').forEach(b => b.disabled = true)"
         class="space-y-4"
         action="{{ url_for('invite_steps.email_gate', code=invitation.code) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ next_url }}">
     <div>
       <label for="email" class="block mb-2 text-sm font-medium text-gray-200">{{ _("Email") }}</label>

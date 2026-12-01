@@ -259,7 +259,7 @@ def test_the_server_check_signs_in_as_an_admin(monkeypatch, reply, ok, words):
     from app.services import servers
 
     post = Mock(return_value=reply)
-    monkeypatch.setattr(servers.requests, "post", post)
+    monkeypatch.setattr(servers.outbound, "post", post)
 
     result, message = servers.check_navidrome(
         "http://nav.local", pack_credentials("wizarr", "s3cret")

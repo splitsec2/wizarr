@@ -175,7 +175,7 @@ def test_invite_creator_text_becomes_an_account_link(migration_app, temp_db):
 
 
 # The revision that joins the fork's migrations with upstream's; each merge moves it.
-MERGED_HEAD = "20261017_merge_plex_restrictions"
+MERGED_HEAD = "20261201_merge_upstream_v2026_12"
 
 
 @pytest.mark.parametrize(
