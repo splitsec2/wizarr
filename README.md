@@ -95,7 +95,7 @@ The aim is for almost nothing to stay here: the build workflow and the read-only
 
 Images publish to `ghcr.io/splitsec2/wizarr:sha-<7>` from `build/fork-images`. That branch is a base tag (`fork/base-r<N>`, the previous build) with any branch not yet in it cherry-picked on top in a fixed order, then the CI commit. Each published build is tagged as the next base. A script assembles it, runs ruff, format, djlint, a type check that must be no worse than upstream's and upstream's test suite on the combined tree, and only then pushes. PR branches are never rebased or force-pushed once a PR is open.
 
-The build sits on upstream `main` as merged on 2026-10-17, which is after `v2026.10.1`. What upstream has added since is translation refreshes.
+The build sits on upstream `main` as merged on 2026-10-17, which is after `v2026.10.1`. This fork's `main` already follows upstream's `v2026.12.0`; the build moves to it in the next merge.
 
 Rollback is the previous `sha-<7>` tag, or upstream's own image. A build that carries a database migration needs the matching pre-migration database copy restored first.
 
