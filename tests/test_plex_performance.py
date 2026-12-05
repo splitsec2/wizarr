@@ -4,6 +4,7 @@ All network calls are fakes. The tests count the calls that the Plex client
 makes, so a change that adds calls for each user or each request fails here.
 """
 
+import datetime
 import gc
 import json
 import re
@@ -482,9 +483,12 @@ def test_invite_clears_the_cached_user_list():
 class _FakeMovieSection:
     type = "movie"
 
-    def recentlyAdded(self, maxresults):
+    def search(self, sort=None, maxresults: int = 0):
         return [
-            SimpleNamespace(thumb=f"/library/metadata/{i}/thumb/1700000000")
+            SimpleNamespace(
+                thumb=f"/library/metadata/{i}/thumb/1700000000",
+                originallyAvailableAt=datetime.datetime(2020, 1, 1),  # noqa: DTZ001
+            )
             for i in range(1, maxresults + 1)
         ]
 

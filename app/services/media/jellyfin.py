@@ -1,3 +1,4 @@
+import datetime
 import logging
 from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
@@ -737,7 +738,8 @@ class JellyfinClient(RestApiMixin):
         """Get movie poster URLs for background display.
 
         ``library_names`` picks the libraries (case does not matter): each gives
-        its newest movies and the result is the newest *limit* of all of them.
+        its most recently released movies and the result is the newest *limit* of
+        all of them by premiere date.
         ``None`` means every library.
         """
         poster_urls = []
@@ -757,10 +759,10 @@ class JellyfinClient(RestApiMixin):
             for folder_id in folders:
                 params = {
                     "IncludeItemTypes": "Movie",
-                    "SortBy": "DateCreated",
+                    "SortBy": "PremiereDate",
                     "SortOrder": "Descending",
                     "Limit": limit * 2,  # Get more than needed as fallback
-                    "Fields": "PrimaryImageAspectRatio,DateCreated",
+                    "Fields": "PrimaryImageAspectRatio,PremiereDate",
                     "HasPrimaryImage": True,
                     "Recursive": True,
                 }
@@ -769,8 +771,13 @@ class JellyfinClient(RestApiMixin):
                 items.extend(
                     self.get("/Items", params=params).json().get("Items") or []
                 )
+            # Newest release first; no premiere date, or one in the future, is skipped.
+            today = datetime.datetime.now(datetime.UTC).date().isoformat()
+            items = [
+                i for i in items if "" < (i.get("PremiereDate") or "")[:10] <= today
+            ]
             if library_names is not None:
-                items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
+                items.sort(key=lambda item: item["PremiereDate"], reverse=True)
             response = {"Items": items}
 
             if response.get("Items"):

@@ -144,7 +144,9 @@ def test_join_page_posters_are_resized(app, cls):
     client.url = "http://media.local"
     client.token = "admin-key"
     client.server_id = None
-    client.get = lambda *_a, **_kw: _Items({"Items": [{"Id": "m1"}]})
+    client.get = lambda *_a, **_kw: _Items(
+        {"Items": [{"Id": "m1", "PremiereDate": "2020-01-01T00:00:00Z"}]}
+    )
 
     with app.app_context():
         (poster,) = client.get_movie_posters(limit=1)
