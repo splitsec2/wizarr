@@ -487,6 +487,7 @@ class _FakeMovieSection:
         return [
             SimpleNamespace(
                 thumb=f"/library/metadata/{i}/thumb/1700000000",
+                guid=f"plex://movie/{i}",
                 originallyAvailableAt=datetime.datetime(2020, 1, 1),  # noqa: DTZ001
             )
             for i in range(1, maxresults + 1)

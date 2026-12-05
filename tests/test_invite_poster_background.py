@@ -85,7 +85,7 @@ def test_posters_are_only_shown_after_an_image_loaded(client, plex_invite):
     html = _page(client, "/welcome")
 
     assert "loaded = loaded.filter(Boolean)" in html
-    assert "if (loaded.length) show(loaded)" in html
+    assert "if (loaded.length) show(shuffled(loaded, Math.random))" in html
     assert "if (!Array.isArray(urls) || !urls.length) return;" in html
     assert "return r.ok ? r.json() : []" in html
     assert ".catch(function () {})" in html

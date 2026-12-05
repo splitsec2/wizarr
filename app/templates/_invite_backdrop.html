@@ -213,6 +213,17 @@
               }
               return result;
           }
+          // The list comes newest release first. Every page load shuffles it before
+          // the rows are cut, so a row is not a band of one year and the same posters
+          // do not land in the same place twice. Fisher-Yates; ``random`` gives [0, 1).
+          function shuffled(list, random) {
+              var copy = list.slice();
+              for (var i = copy.length - 1; i > 0; i--) {
+                  var j = Math.floor(random() * (i + 1));
+                  var held = copy[i]; copy[i] = copy[j]; copy[j] = held;
+              }
+              return copy;
+          }
           /* rows:end */
 
           function show(urls) {
@@ -243,7 +254,7 @@
                   if (!Array.isArray(urls) || !urls.length) return;
                   return Promise.all(urls.slice(0, MAX).map(load)).then(function (loaded) {
                       loaded = loaded.filter(Boolean);
-                      if (loaded.length) show(loaded);
+                      if (loaded.length) show(shuffled(loaded, Math.random));
                   });
               })
               .catch(function () {});

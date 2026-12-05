@@ -27,7 +27,12 @@ from .client_base import (
     register_media_client,
 )
 from .plex_custom import accept_invite_v2, update_shared_server
-from .utils import library_name_selected, newest_first
+from .utils import (
+    first_of_each_film,
+    library_name_selected,
+    newest_first,
+    plex_film_key,
+)
 
 if TYPE_CHECKING:
     from app.services.media.user_details import MediaUserDetails
@@ -597,8 +602,9 @@ class PlexClient(MediaClient):
         (``originallyAvailableAt``, newest first) and the result is the newest
         *limit* of all of them by that date, so one library cannot fill the list.
         A movie with no release date, or one that is not released yet, is left
-        out. ``library_names`` picks the libraries (case does not matter);
-        ``None`` means every movie library.
+        out. A film in more than one library counts once. ``library_names``
+        picks the libraries (case does not matter); ``None`` means every movie
+        library.
         """
         if not self.url:
             return []
@@ -627,17 +633,21 @@ class PlexClient(MediaClient):
                         continue
                     # newest_first sorts on "added_at"; here it holds the release date
                     found.append(
-                        {"thumb": poster_url, "added_at": released.isoformat()}
+                        {
+                            "thumb": poster_url,
+                            "added_at": released.isoformat(),
+                            "film": plex_film_key(movie),
+                        }
                     )
         except Exception as e:
             # Log error but don't break the login process
             logging.warning(f"Failed to fetch movie posters: {e}")
 
         # Generate secure proxy URLs with opaque tokens
-        return [
-            self.generate_image_proxy_url(item["thumb"])
-            for item in newest_first(found, limit)
-        ]
+        # One poster per film: a film in two libraries (HD and 4K) keeps its
+        # newest copy, and the dedupe comes before the count so the list stays full.
+        films = first_of_each_film(newest_first(found, len(found)), lambda i: i["film"])
+        return [self.generate_image_proxy_url(item["thumb"]) for item in films[:limit]]
 
     def get_recent_items(
         self,

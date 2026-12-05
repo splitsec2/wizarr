@@ -253,6 +253,61 @@ def newest_first(items: list[dict], limit: int) -> list[dict]:
     return sorted(items, key=_added_at_sort_key, reverse=True)[:limit]
 
 
+def first_of_each_film(items: list[dict], key) -> list[dict]:
+    """Keep the first of every film in *items*, in the order given.
+
+    *key* names the film an item is. Items come newest release first, so the
+    newest copy of a film, for example its 4K version, keeps its slot and poster.
+    """
+    seen: set[str] = set()
+    kept: list[dict] = []
+    for item in items:
+        film = key(item)
+        if film in seen:
+            continue
+        seen.add(film)
+        kept.append(item)
+    return kept
+
+
+def _title_year_key(title: object, year: object, fallback: object) -> str:
+    """Name a film by its title and year, or by *fallback* when it has no title."""
+    name = str(title or "").strip().casefold()
+    if not name:
+        return f"id:{fallback}"
+    return f"title:{name}|{year or ''}"
+
+
+def plex_film_key(movie) -> str:
+    """Name a Plex movie the same way in every library.
+
+    The guid (``plex://movie/...``) is shared by all copies of a film. A movie
+    with no guid, or a ``local://`` one that only names one library's copy, is
+    named by title and year instead.
+    """
+    guid = str(getattr(movie, "guid", "") or "")
+    if guid and not guid.startswith("local://"):
+        return guid
+    return _title_year_key(
+        getattr(movie, "title", None),
+        getattr(movie, "year", None),
+        getattr(movie, "ratingKey", None),
+    )
+
+
+def provider_film_key(item: dict) -> str:
+    """Name a Jellyfin or Emby movie the same way in every library.
+
+    The Tmdb id, then the Imdb id, are shared by all copies of a film. Without
+    either, the name and production year are used.
+    """
+    ids = {str(k).casefold(): v for k, v in (item.get("ProviderIds") or {}).items()}
+    for provider in ("tmdb", "imdb"):
+        if ids.get(provider):
+            return f"{provider}:{ids[provider]}"
+    return _title_year_key(item.get("Name"), item.get("ProductionYear"), item.get("Id"))
+
+
 def _added_at_sort_key(item: dict) -> datetime.datetime:
     """Return the ``added_at`` ISO date of *item* as an aware datetime.
 
