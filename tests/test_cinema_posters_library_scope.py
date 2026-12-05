@@ -24,7 +24,13 @@ def _movie(slug, days_ago):
             hour=0, minute=0, second=0, microsecond=0, tzinfo=None
         )
         released = today - datetime.timedelta(days=days_ago)
-    return SimpleNamespace(thumb=f"/thumb/{slug}", originallyAvailableAt=released)
+    return SimpleNamespace(
+        thumb=f"/thumb/{slug}",
+        originallyAvailableAt=released,
+        guid=f"plex://movie/{slug}",
+        title=slug,
+        year=2020,
+    )
 
 
 class _Section:

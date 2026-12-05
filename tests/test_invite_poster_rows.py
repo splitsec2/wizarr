@@ -1,7 +1,8 @@
-"""Each poster row on the join page gets its own slice of the list.
+"""Each poster row on the join page gets its own slice of a shuffled list.
 
-The page script's ``rowSlices`` is run under node, taken from the template between
-its ``rows:start`` and ``rows:end`` markers, so the test checks the shipped code.
+The page script's ``rowSlices`` and ``shuffled`` are run under node, taken from the
+template between its ``rows:start`` and ``rows:end`` markers, so the test checks
+the shipped code.
 """
 
 import json
@@ -20,14 +21,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _slices(count: int) -> list[list[int]]:
-    """Run the page's row slicing for ``count`` posters and return the index lists."""
+def _node(expression: str):
+    """Evaluate a JavaScript *expression* with the page's row code and return its JSON."""
     source = TEMPLATE.read_text()
     match = re.search(r"/\* rows:start \*/(.*?)/\* rows:end \*/", source, re.S)
     assert match, "rows:start/rows:end markers missing from the template"
-    script = (
-        f"{match.group(1)}\nconsole.log(JSON.stringify(rowSlices({count}, {ROWS})));"
-    )
+    # A fixed pseudo-random sequence, so a run always gives the same answer.
+    seeded = (
+        "var seed = 7; function random() { seed = (seed * 1664525 + 1013904223) "
+        "mod 4294967296; return seed / 4294967296; }"
+    ).replace("mod", chr(37))
+    script = f"{match.group(1)}\n{seeded}\nconsole.log(JSON.stringify({expression}));"
     out = subprocess.run(  # noqa: S603
         ["node", "-e", script],  # noqa: S607
         capture_output=True,
@@ -36,6 +40,11 @@ def _slices(count: int) -> list[list[int]]:
         timeout=30,
     )
     return json.loads(out.stdout)
+
+
+def _slices(count: int) -> list[list[int]]:
+    """Run the page's row slicing for ``count`` posters and return the index lists."""
+    return _node(f"rowSlices({count}, {ROWS})")
 
 
 def test_a_long_list_gives_every_row_its_own_slice():
@@ -72,3 +81,61 @@ def test_a_single_poster_still_fills_every_row():
     for row in _slices(1):
         assert row == [0] * len(row)
         assert len(row) >= 10
+
+
+def _ordered(count: int) -> list[int]:
+    return list(range(count))
+
+
+def test_shuffling_keeps_every_poster_once():
+    out = _node(f"shuffled({_ordered(60)}, random)")
+
+    assert sorted(out) == _ordered(60)
+
+
+def test_shuffling_changes_the_order():
+    assert _node(f"shuffled({_ordered(60)}, random)") != _ordered(60)
+
+
+def test_shuffling_leaves_the_list_it_was_given_alone():
+    out = _node(
+        f"(function () {{ var l = {_ordered(10)}; shuffled(l, random); return l; }})()"
+    )
+
+    assert out == _ordered(10)
+
+
+def test_a_different_random_sequence_gives_a_different_order():
+    first = _node(f"shuffled({_ordered(60)}, random)")
+    second = _node(
+        f"(function () {{ random(); random(); return shuffled({_ordered(60)}, random); }})()"
+    )
+
+    assert first != second
+
+
+def test_short_lists_shuffle_without_error():
+    assert _node("shuffled([], random)") == []
+    assert _node("shuffled([7], random)") == [7]
+
+
+def test_shuffled_rows_are_not_bands_of_consecutive_release_dates():
+    """The list is newest first; after the shuffle no row is a run of neighbours."""
+    posters = _ordered(60)
+    out = _node(
+        f"(function () {{ var order = shuffled({posters}, random);"
+        f" return rowSlices(order.length, {ROWS}).map(function (r) "
+        "{ return r.map(function (i) { return order[i]; }); }); })()"
+    )
+
+    flat = [i for row in out for i in row]
+    assert sorted(flat) == posters  # still 60 distinct posters, none twice on screen
+    for row in out:
+        assert row != sorted(row)
+        assert row != list(range(row[0], row[0] + len(row)))
+
+
+def test_the_page_shuffles_the_list_before_it_cuts_the_rows():
+    source = TEMPLATE.read_text()
+
+    assert "show(shuffled(loaded, Math.random))" in source

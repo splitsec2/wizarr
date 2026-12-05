@@ -12,6 +12,7 @@ from app.models import Invitation, MediaServer, User
 from .auth_headers import media_browser_auth_headers
 from .client_base import get_http_session, register_media_client
 from .jellyfin import POSTER_IMAGE_PARAMS, JellyfinClient
+from .utils import first_of_each_film, provider_film_key
 
 if TYPE_CHECKING:
     pass
@@ -146,7 +147,7 @@ class EmbyClient(JellyfinClient):
 
         ``library_names`` picks the libraries (case does not matter): each gives
         its most recently released movies and the result is the newest *limit* of
-        all of them by premiere date.
+        all of them by premiere date. A film in more than one library counts once.
         ``None`` means every library.
         """
         poster_urls = []
@@ -169,7 +170,7 @@ class EmbyClient(JellyfinClient):
                     "SortBy": "PremiereDate",
                     "SortOrder": "Descending",
                     "Limit": limit * 2,  # Get more than needed as fallback
-                    "Fields": "PrimaryImageAspectRatio,PremiereDate",
+                    "Fields": "PrimaryImageAspectRatio,PremiereDate,ProviderIds",
                     "HasPrimaryImage": True,
                     "Recursive": True,
                 }
@@ -185,6 +186,9 @@ class EmbyClient(JellyfinClient):
             ]
             if library_names is not None:
                 items.sort(key=lambda item: item["PremiereDate"], reverse=True)
+            # One poster per film (the same film in two libraries, HD and 4K, keeps
+            # its newest copy); the dedupe comes before the loop takes *limit*.
+            items = first_of_each_film(items, provider_film_key)
             response = {"Items": items}
 
             if response.get("Items"):

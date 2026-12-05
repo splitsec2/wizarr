@@ -18,7 +18,12 @@ from .client_base import (
     get_http_session,
     register_media_client,
 )
-from .utils import library_name_selected, newest_first
+from .utils import (
+    first_of_each_film,
+    library_name_selected,
+    newest_first,
+    provider_film_key,
+)
 
 if TYPE_CHECKING:
     from app.services.media.user_details import MediaUserDetails
@@ -739,7 +744,7 @@ class JellyfinClient(RestApiMixin):
 
         ``library_names`` picks the libraries (case does not matter): each gives
         its most recently released movies and the result is the newest *limit* of
-        all of them by premiere date.
+        all of them by premiere date. A film in more than one library counts once.
         ``None`` means every library.
         """
         poster_urls = []
@@ -762,7 +767,7 @@ class JellyfinClient(RestApiMixin):
                     "SortBy": "PremiereDate",
                     "SortOrder": "Descending",
                     "Limit": limit * 2,  # Get more than needed as fallback
-                    "Fields": "PrimaryImageAspectRatio,PremiereDate",
+                    "Fields": "PrimaryImageAspectRatio,PremiereDate,ProviderIds",
                     "HasPrimaryImage": True,
                     "Recursive": True,
                 }
@@ -778,6 +783,9 @@ class JellyfinClient(RestApiMixin):
             ]
             if library_names is not None:
                 items.sort(key=lambda item: item["PremiereDate"], reverse=True)
+            # One poster per film (the same film in two libraries, HD and 4K, keeps
+            # its newest copy); the dedupe comes before the loop takes *limit*.
+            items = first_of_each_film(items, provider_film_key)
             response = {"Items": items}
 
             if response.get("Items"):
