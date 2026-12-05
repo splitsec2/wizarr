@@ -109,9 +109,23 @@
        hidden
        data-code="{{ poster_code }}">
     {% for row in range(4) %}<div class="invite-posters-row invite-posters-row-{{ loop.index }}"></div>{% endfor %}
+    <div class="invite-posters-shade"></div>
   </div>
   <style>
-      .invite-posters { opacity: 0.15; }
+      .invite-posters { opacity: 0.95; }
+      /* Posters near full colour under a light green tint, with a dark centre behind the
+         heading and the card. The shell's own green overlay (.invite-overlay) is switched
+         off while posters show; with icons it is untouched. */
+      .invite-posters-on .invite-overlay { opacity: 0; }
+      .invite-posters-shade {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background:
+              radial-gradient(ellipse 36rem 64% at 50% 50%,
+                  rgba(0, 18, 11, 0.95) 0%, rgba(0, 18, 11, 0.93) 72%, rgba(0, 18, 11, 0) 100%),
+              linear-gradient(to bottom right, rgba(0, 66, 37, 0.26), rgba(0, 40, 26, 0.26));
+      }
       .invite-posters-row {
           position: absolute;
           display: flex;
@@ -134,8 +148,15 @@
       .invite-posters-row-3 { top: 50%; animation: invite-icons-left 95s linear infinite; }
       .invite-posters-row-4 { top: 72%; animation: invite-icons-right 85s linear infinite; }
       @media (max-width: 768px) {
+          /* The card fills the width on a phone, so only the height of the dark zone can
+             shrink; the top and bottom strips keep recognizable posters. */
+          .invite-posters-shade {
+              background:
+                  radial-gradient(ellipse 40rem 46% at 50% 50%,
+                      rgba(0, 18, 11, 0.95) 0%, rgba(0, 18, 11, 0.93) 62%, rgba(0, 18, 11, 0) 100%),
+                  linear-gradient(to bottom right, rgba(0, 66, 37, 0.26), rgba(0, 40, 26, 0.26));
+          }
           .invite-poster { width: 5rem; height: 7rem; margin-right: 0.75rem; }
-          .invite-posters { opacity: 0.1; }
       }
       @media (prefers-reduced-motion: reduce) {
           .invite-posters-row { animation: none; }
@@ -175,6 +196,7 @@
                   row.appendChild(frag);
               });
               layer.hidden = false;
+              if (layer.parentElement) layer.parentElement.classList.add("invite-posters-on");
               var icons = document.getElementById("invite-icons");
               if (icons) icons.hidden = true;
           }
