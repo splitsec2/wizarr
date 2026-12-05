@@ -148,3 +148,35 @@ def test_icons_only_is_saved(app, client, session):
 
     assert resp.status_code == 200
     assert backdrop.background_mode() == backdrop.ICONS
+
+
+@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("choice", [None, "invite", "icons"])
+def test_the_shell_overlay_has_a_hook_in_every_mode(client, plex_invite, path, choice):
+    """The poster tint switches the shell's green overlay off by its class; the class
+    changes nothing visible, so icons and empty lists look as before."""
+    if choice is not None:
+        _source(choice)
+
+    html = _page(client, path)
+
+    assert 'class="invite-overlay absolute inset-0' in html
+
+
+def test_the_poster_layer_carries_its_own_tint_and_dark_centre(client, plex_invite):
+    html = _page(client, "/welcome")
+
+    assert '<div class="invite-posters-shade">' in html
+    assert ".invite-posters-on .invite-overlay { opacity: 0; }" in html
+    assert 'classList.add("invite-posters-on")' in html
+    # Only the show() path adds it, so a failed fetch or [] never dims the overlay.
+    assert html.count('invite-posters-on")') == 1
+
+
+def test_icons_only_ships_none_of_the_poster_styles(client, plex_invite):
+    _source("icons")
+
+    html = _page(client, "/welcome")
+
+    assert "invite-posters-shade" not in html
+    assert "invite-posters-on" not in html
