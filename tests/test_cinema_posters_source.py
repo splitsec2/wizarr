@@ -86,6 +86,16 @@ def test_default_is_the_first_server(client, session, contacted):
     assert _get(client) == ["poster-from-Family"]
 
 
+def test_icons_only_answers_empty_and_contacts_no_server(client, session, contacted):
+    family, _shared, _books = _servers()
+    _invite("ICONSONLY1", [family])
+    _source("icons")
+
+    assert _get(client) == []
+    assert _get(client, "ICONSONLY1") == []
+    assert contacted == []
+
+
 def test_a_chosen_server_is_used(client, session, contacted):
     _family, shared, _books = _servers()
     _source(str(shared.id))
@@ -161,10 +171,9 @@ def legacy_join(monkeypatch):
 
 
 def test_join_page_draws_icons_and_asks_for_no_posters(client, session, legacy_join):
-    # The join page used to send its invite code here for artwork from the invite's
-    # server. It shows the icon backdrop now; the route keeps the code parameter for
-    # a later version where a service supplies its own pictures.
+    # With "Icons only" the join page shows the icon backdrop and never calls the route.
     _family, shared, _books = _servers()
+    _source("icons")
     _invite("JOINPAGE1", [shared])
 
     body = client.get("/j/JOINPAGE1").get_data(as_text=True)

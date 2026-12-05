@@ -3,6 +3,8 @@ video (movies and TV), music, or books (ebooks and audiobooks)."""
 
 import pytest
 
+from app.extensions import db
+from app.models import Settings
 from app.services import invite_backdrop as backdrop
 from tests.test_invite_steps import _invite, _server, setup_done  # noqa: F401
 
@@ -116,7 +118,8 @@ def test_the_icons_follow_the_invite_onto_every_page(client, path):
     assert {"film", "book"} <= _icons(html)
 
 
-def test_the_plex_page_no_longer_asks_the_server_for_posters(client):
+def test_icons_only_keeps_the_plex_page_off_the_poster_route(client):
+    db.session.add(Settings(key="cinema_posters_source", value="icons"))
     _invite(_server("TimeVortex", "plex"), code="BACKDROP1")
 
     html = client.get("/j/BACKDROP1/steps/plex").get_data(as_text=True)

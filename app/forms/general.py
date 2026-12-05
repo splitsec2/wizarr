@@ -34,6 +34,7 @@ class GeneralSettingsForm(FlaskForm):
         self.cinema_posters_source.choices = [
             ("", "First server (default)"),
             ("invite", "The server the invite is for"),
+            ("icons", "Icons only"),
         ] + [
             (str(server.id), server.name)
             for server in MediaServer.query.order_by(MediaServer.name).all()

@@ -399,10 +399,14 @@ def _cinema_poster_servers(code: str | None) -> list[MediaServer]:
     The ``cinema_posters_source`` setting picks them: empty for the first
     server, ``invite`` for the servers on the visitor's invite, or a server id.
     Invite mode returns nothing without a valid code, so the endpoint never
-    falls back to a server the visitor wasn't invited to.
+    falls back to a server the visitor wasn't invited to. ``icons`` ("Icons only")
+    returns nothing, so the route answers [] and no server is contacted.
     """
     setting = Settings.query.filter_by(key="cinema_posters_source").first()
     source = (setting.value or "").strip() if setting else ""
+
+    if source == "icons":
+        return []
 
     if source == "invite":
         if not code or not is_invite_valid(code)[0]:

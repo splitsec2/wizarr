@@ -1,6 +1,10 @@
 {# Rows of icons drifting across the invite page background, chosen by the kind of
    media the invite shares (app/services/invite_backdrop.py). Expects `invitation`
-   or `code` in the context; with neither, or no themed server, nothing is drawn. #}
+   or `code` in the context; with neither, or no themed server, nothing is drawn.
+   With Settings > General "Invite page background" on "Movie posters", the script at
+   the end asks /cinema-posters for this invite's code and, once at least one poster
+   has loaded, draws poster rows over the icon rows. Until then, and when the answer
+   is empty, fails or no image loads, the icon rows stay: no empty poster tiles. #}
 {# Each row is drawn `copies` times and slides by exactly one copy, so the loop
    restarts on an identical picture; five copies cover screens up to 4K wide. #}
 {% set copies = 5 %}
@@ -47,7 +51,8 @@
     </symbol>
     </defs>
   </svg>
-  <div class="invite-icons absolute inset-0 overflow-hidden text-white"
+  <div id="invite-icons"
+       class="invite-icons absolute inset-0 overflow-hidden text-white"
        aria-hidden="true">
     {% for row in rows %}
       <div class="invite-icons-row invite-icons-row-{{ loop.index }}">
@@ -95,4 +100,96 @@
           .invite-icons-row { animation: none; }
       }
   </style>
+{% endif %}
+{% set poster_code = invite_poster_code(invitation | default(none), code | default(none)) %}
+{% if poster_code %}
+  <div id="invite-posters"
+       class="invite-posters absolute inset-0 overflow-hidden"
+       aria-hidden="true"
+       hidden
+       data-code="{{ poster_code }}">
+    {% for row in range(4) %}<div class="invite-posters-row invite-posters-row-{{ loop.index }}"></div>{% endfor %}
+  </div>
+  <style>
+      .invite-posters { opacity: 0.15; }
+      .invite-posters-row {
+          position: absolute;
+          display: flex;
+          align-items: center;
+          width: max-content;
+          pointer-events: none;
+      }
+      .invite-poster {
+          width: 7.5rem;
+          height: 10rem;
+          margin-right: 1.25rem;
+          flex: none;
+          border-radius: 0.5rem;
+          background-size: cover;
+          background-position: center;
+          box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+      }
+      .invite-posters-row-1 { top: 6%; animation: invite-icons-left 90s linear infinite; }
+      .invite-posters-row-2 { top: 28%; animation: invite-icons-right 80s linear infinite; }
+      .invite-posters-row-3 { top: 50%; animation: invite-icons-left 95s linear infinite; }
+      .invite-posters-row-4 { top: 72%; animation: invite-icons-right 85s linear infinite; }
+      @media (max-width: 768px) {
+          .invite-poster { width: 5rem; height: 7rem; margin-right: 0.75rem; }
+          .invite-posters { opacity: 0.1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+          .invite-posters-row { animation: none; }
+      }
+  </style>
+  <script>
+      (function () {
+          var layer = document.getElementById("invite-posters");
+          if (!layer) return;
+          var PER_ROW = 10, COPIES = 5, MAX = 40, IMAGE_TIMEOUT_MS = 4000;
+
+          // Resolves with the url if the image loads, otherwise with null.
+          function load(url) {
+              return new Promise(function (resolve) {
+                  if (typeof url !== "string" || !url) return resolve(null);
+                  var img = new Image(), done = false;
+                  function finish(ok) { if (!done) { done = true; resolve(ok ? url : null); } }
+                  img.onload = function () { finish(true); };
+                  img.onerror = function () { finish(false); };
+                  setTimeout(function () { finish(false); }, IMAGE_TIMEOUT_MS);
+                  img.src = url;
+              });
+          }
+
+          function show(urls) {
+              layer.querySelectorAll(".invite-posters-row").forEach(function (row, rowIndex) {
+                  var start = Math.floor(rowIndex * urls.length / 4);
+                  var frag = document.createDocumentFragment();
+                  for (var copy = 0; copy < COPIES; copy++) {
+                      for (var i = 0; i < PER_ROW; i++) {
+                          var tile = document.createElement("div");
+                          tile.className = "invite-poster";
+                          tile.style.backgroundImage = "url(" + JSON.stringify(urls[(start + i) % urls.length]) + ")";
+                          frag.appendChild(tile);
+                      }
+                  }
+                  row.appendChild(frag);
+              });
+              layer.hidden = false;
+              var icons = document.getElementById("invite-icons");
+              if (icons) icons.hidden = true;
+          }
+
+          // Any failure leaves the icon rows as they are.
+          fetch("/cinema-posters?code=" + encodeURIComponent(layer.dataset.code), {credentials: "same-origin"})
+              .then(function (r) { return r.ok ? r.json() : []; })
+              .then(function (urls) {
+                  if (!Array.isArray(urls) || !urls.length) return;
+                  return Promise.all(urls.slice(0, MAX).map(load)).then(function (loaded) {
+                      loaded = loaded.filter(Boolean);
+                      if (loaded.length) show(loaded);
+                  });
+              })
+              .catch(function () {});
+      })();
+  </script>
 {% endif %}
