@@ -587,38 +587,48 @@ class PlexClient(MediaClient):
             upscale=True,
         )
 
-    def get_movie_posters(self, limit: int = 10) -> list[str]:
-        """Get movie poster URLs for background display."""
+    def get_movie_posters(
+        self, limit: int = 10, library_names: Collection[str] | None = None
+    ) -> list[str]:
+        """Get poster URLs of the newest movies, for background display.
+
+        Each selected movie library gives its newest *limit* movies and the
+        result is the newest *limit* of all of them by ``addedAt``, so one library
+        cannot fill the list. ``library_names`` picks the libraries (case does not
+        matter); ``None`` means every movie library.
+        """
         if not self.url:
             return []
 
-        poster_urls = []
+        found: list[dict] = []
         try:
-            # Get movie libraries
             for library in self.server.library.sections():
-                if library.type == "movie":
-                    # Get recent movies from this library
-                    movies = library.recentlyAdded(maxresults=limit)
-                    for movie in movies[:limit]:
-                        poster_url = self._small_image_url(self._poster_key(movie))
-
-                        if poster_url:
-                            # Generate secure proxy URL with opaque token
-                            proxied_url = self.generate_image_proxy_url(poster_url)
-                            poster_urls.append(proxied_url)
-
-                        if len(poster_urls) >= limit:
-                            break
-
-                    if len(poster_urls) >= limit:
-                        break
+                if library.type != "movie":
+                    continue
+                if library_names is not None and not library_name_selected(
+                    library.title, library_names
+                ):
+                    continue
+                for movie in library.recentlyAdded(maxresults=limit)[:limit]:
+                    poster_url = self._small_image_url(self._poster_key(movie))
+                    if not poster_url:
+                        continue
+                    added_at = None
+                    with suppress(Exception):
+                        # plexapi gives a naive datetime; mark it UTC as the
+                        # widget does, and leave an aware one as it is.
+                        stamp = movie.addedAt
+                        added_at = stamp.isoformat() + ("" if stamp.tzinfo else "Z")
+                    found.append({"thumb": poster_url, "added_at": added_at})
         except Exception as e:
             # Log error but don't break the login process
-            import logging
-
             logging.warning(f"Failed to fetch movie posters: {e}")
 
-        return poster_urls[:limit]
+        # Generate secure proxy URLs with opaque tokens
+        return [
+            self.generate_image_proxy_url(item["thumb"])
+            for item in newest_first(found, limit)
+        ]
 
     def get_recent_items(
         self,

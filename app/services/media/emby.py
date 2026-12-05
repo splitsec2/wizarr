@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 import structlog
@@ -137,8 +138,15 @@ class EmbyClient(JellyfinClient):
                 "error": str(e),
             }
 
-    def get_movie_posters(self, limit: int = 10) -> list[str]:
-        """Get movie poster URLs for background display."""
+    def get_movie_posters(
+        self, limit: int = 10, library_names: Collection[str] | None = None
+    ) -> list[str]:
+        """Get movie poster URLs for background display.
+
+        ``library_names`` picks the libraries (case does not matter): each gives
+        its newest movies and the result is the newest *limit* of all of them.
+        ``None`` means every library.
+        """
         poster_urls = []
         try:
             # Get recent movies from all libraries (Emby API is similar to Jellyfin).
@@ -147,18 +155,30 @@ class EmbyClient(JellyfinClient):
             # because the poster URLs below go through the image proxy; enabling it
             # while the raw api_key URL was returned would have turned the latent
             # /cinema-posters leak into an active one.
-            response = self.get(
-                "/Items",
-                params={
+            folders: list[str | None] = (
+                [None]
+                if library_names is None
+                else list(self._library_folder_ids(library_names))
+            )
+            items: list[dict] = []
+            for folder_id in folders:
+                params = {
                     "IncludeItemTypes": "Movie",
                     "SortBy": "DateCreated",
                     "SortOrder": "Descending",
                     "Limit": limit * 2,  # Get more than needed as fallback
-                    "Fields": "PrimaryImageAspectRatio",
+                    "Fields": "PrimaryImageAspectRatio,DateCreated",
                     "HasPrimaryImage": True,
                     "Recursive": True,
-                },
-            ).json()
+                }
+                if folder_id:
+                    params["ParentId"] = folder_id
+                items.extend(
+                    self.get("/Items", params=params).json().get("Items") or []
+                )
+            if library_names is not None:
+                items.sort(key=lambda item: item.get("DateCreated") or "", reverse=True)
+            response = {"Items": items}
 
             if response.get("Items"):
                 for item in response["Items"]:

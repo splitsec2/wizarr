@@ -10,14 +10,14 @@ import datetime
 import pytest
 
 from app.extensions import db
-from app.models import Invitation, MediaServer, Settings
+from app.models import Invitation, Library, MediaServer, Settings
 
 
 class PosterClient:
     def __init__(self, server):
         self.server = server
 
-    def get_movie_posters(self, limit=80):
+    def get_movie_posters(self, limit=80, library_names=None):
         return [f"poster-from-{self.server.name}"]
 
 
@@ -60,6 +60,12 @@ def _servers():
         name="Books", server_type="audiobookshelf", url="http://abs", api_key="a"
     )
     db.session.add_all([family, shared, books])
+    db.session.flush()
+    # Posters come only from libraries enabled in Wizarr, so each server has one.
+    db.session.add_all(
+        Library(external_id="1", name="Movies", server_id=server.id)
+        for server in (family, shared, books)
+    )
     db.session.commit()
     return family, shared, books
 
