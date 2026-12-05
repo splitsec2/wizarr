@@ -177,7 +177,7 @@
       (function () {
           var layer = document.getElementById("invite-posters");
           if (!layer) return;
-          var COPIES = 5, MAX = 40, IMAGE_TIMEOUT_MS = 4000;
+          var COPIES = 5, MAX = 60, IMAGE_TIMEOUT_MS = 4000;
 
           // Resolves with the url if the image loads, otherwise with null.
           function load(url) {
@@ -192,19 +192,41 @@
               });
           }
 
+          /* rows:start */
+          // Which posters each row shows, in order, as indexes into the list.
+          // A row on a 1792px screen shows about 13 posters, so with at least 14 for
+          // every row (56 or more in all) each row gets its own quarter and no poster
+          // appears twice on screen. With a shorter list every row uses the whole list,
+          // each starting at a different place, and a poster can appear in more than
+          // one row; with fewer than 14 it repeats within a row too. A row is never
+          // shorter than MIN_TILES, or the loop would leave a gap on a wide screen.
+          function rowSlices(count, rows) {
+              var MIN_OWN = 14, MIN_TILES = 10, result = [];
+              var own = count >= MIN_OWN * rows;
+              var per = own ? Math.floor(count / rows) : count;
+              var tiles = Math.max(per, MIN_TILES);
+              for (var r = 0; r < rows; r++) {
+                  var start = own ? r * per : Math.floor(r * count / rows);
+                  var row = [];
+                  for (var i = 0; i < tiles; i++) row.push((start + i) % count);
+                  result.push(row);
+              }
+              return result;
+          }
+          /* rows:end */
+
           function show(urls) {
-                  // Up to 20 different posters per row before it repeats.
-                  var PER_ROW = Math.max(10, Math.min(20, urls.length));
-              layer.querySelectorAll(".invite-posters-row").forEach(function (row, rowIndex) {
-                  var start = Math.floor(rowIndex * urls.length / 4);
+              var rowEls = layer.querySelectorAll(".invite-posters-row");
+              var slices = rowSlices(urls.length, rowEls.length);
+              rowEls.forEach(function (row, rowIndex) {
                   var frag = document.createDocumentFragment();
                   for (var copy = 0; copy < COPIES; copy++) {
-                      for (var i = 0; i < PER_ROW; i++) {
+                      slices[rowIndex].forEach(function (index) {
                           var tile = document.createElement("div");
                           tile.className = "invite-poster";
-                          tile.style.backgroundImage = "url(" + JSON.stringify(urls[(start + i) % urls.length]) + ")";
+                          tile.style.backgroundImage = "url(" + JSON.stringify(urls[index]) + ")";
                           frag.appendChild(tile);
-                      }
+                      });
                   }
                   row.appendChild(frag);
               });

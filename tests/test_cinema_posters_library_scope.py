@@ -1,7 +1,7 @@
 """The join-page posters are the newest movies across the invite's own movie libraries.
 
-Plex merges every selected movie library by addedAt, an invite that picked no library
-gets every movie library, and /cinema-posters caches per server AND library set so two
+Plex merges every selected movie library by release date, an invite that picked no library
+gets the enabled ones, and /cinema-posters caches per server AND library set so two
 invites with different libraries never share a list.
 """
 
@@ -16,23 +16,33 @@ from app.models import Invitation, Library, MediaServer, Settings
 from app.services.media.plex import PlexClient
 
 
-def _movie(slug, day):
-    return SimpleNamespace(
-        thumb=f"/thumb/{slug}",
-        addedAt=datetime.datetime(2026, 12, day, 12, 0, 0, tzinfo=datetime.UTC),
-    )
+def _movie(slug, days_ago):
+    """A movie released ``days_ago`` days ago (negative: not released yet; None: undated)."""
+    released = None
+    if days_ago is not None:
+        today = datetime.datetime.now(datetime.UTC).replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+        )
+        released = today - datetime.timedelta(days=days_ago)
+    return SimpleNamespace(thumb=f"/thumb/{slug}", originallyAvailableAt=released)
 
 
 class _Section:
+    """A Plex library section. ``search`` answers like Plex for the one sort the
+    posters use: newest release first, undated last, and it keeps a record of the call."""
+
     def __init__(self, title, kind, movies):
         self.title = title
         self.type = kind
         self.movies = movies
-        self.asked = None
+        self.calls = []
 
-    def recentlyAdded(self, maxresults):
-        self.asked = maxresults
-        return self.movies[:maxresults]
+    def search(self, sort=None, maxresults=None):
+        self.calls.append((sort, maxresults))
+        dated = [m for m in self.movies if m.originallyAvailableAt is not None]
+        undated = [m for m in self.movies if m.originallyAvailableAt is None]
+        dated.sort(key=lambda m: m.originallyAvailableAt, reverse=True)
+        return (dated + undated)[:maxresults]
 
 
 def _plex(sections):
@@ -48,15 +58,24 @@ def _plex(sections):
 @pytest.fixture
 def libraries():
     return [
-        _Section("Movies", "movie", [_movie("m-new", 20), _movie("m-old", 2)]),
-        _Section("Animation", "movie", [_movie("a-new", 21), _movie("a-mid", 10)]),
-        _Section("Documentaries", "movie", [_movie("d-new", 22), _movie("d-old", 1)]),
-        _Section("Music", "artist", [_movie("x-music", 25)]),
+        _Section(
+            "Movies",
+            "movie",
+            [
+                _movie("m-new", 5),
+                _movie("m-old", 400),
+                _movie("m-undated", None),
+                _movie("m-future", -30),
+            ],
+        ),
+        _Section("Animation", "movie", [_movie("a-new", 3), _movie("a-mid", 100)]),
+        _Section("Documentaries", "movie", [_movie("d-new", 1), _movie("d-old", 900)]),
+        _Section("Music", "artist", [_movie("x-music", 0)]),
     ]
 
 
-def test_plex_merges_every_movie_library_by_added_at(libraries):
-    posters = _plex(libraries).get_movie_posters(limit=30)
+def test_plex_merges_every_movie_library_by_release_date(libraries):
+    posters = _plex(libraries).get_movie_posters(limit=60)
 
     assert posters == [
         "proxy:/thumb/d-new",
@@ -68,9 +87,30 @@ def test_plex_merges_every_movie_library_by_added_at(libraries):
     ]
 
 
+def test_plex_leaves_out_undated_and_unreleased_movies(libraries):
+    posters = _plex(libraries).get_movie_posters(limit=60)
+
+    assert "proxy:/thumb/m-undated" not in posters
+    assert "proxy:/thumb/m-future" not in posters
+
+
+def test_a_movie_released_today_counts():
+    section = _Section("Movies", "movie", [_movie("today", 0), _movie("tomorrow", -1)])
+
+    assert _plex([section]).get_movie_posters(limit=5) == ["proxy:/thumb/today"]
+
+
+def test_plex_sorts_each_library_by_release_date_newest_first(libraries):
+    _plex(libraries).get_movie_posters(limit=7)
+
+    for section in libraries[:3]:
+        assert section.calls == [("originallyAvailableAt:desc", 14)]
+    assert libraries[3].calls == []
+
+
 def test_plex_takes_only_the_picked_libraries_case_insensitively(libraries):
     posters = _plex(libraries).get_movie_posters(
-        limit=30, library_names={"movies", "DOCUMENTARIES"}
+        limit=60, library_names={"movies", "DOCUMENTARIES"}
     )
 
     assert posters == [
@@ -82,15 +122,26 @@ def test_plex_takes_only_the_picked_libraries_case_insensitively(libraries):
 
 
 def test_plex_never_uses_a_library_that_is_not_a_movie_library(libraries):
-    assert _plex(libraries).get_movie_posters(limit=30, library_names={"Music"}) == []
+    assert _plex(libraries).get_movie_posters(limit=60, library_names={"Music"}) == []
 
 
 def test_plex_keeps_the_newest_across_libraries_not_the_first_library(libraries):
     posters = _plex(libraries).get_movie_posters(limit=2)
 
     assert posters == ["proxy:/thumb/d-new", "proxy:/thumb/a-new"]
-    assert all(section.asked == 2 for section in libraries[:3])
-    assert libraries[3].asked is None
+
+
+def test_an_unreleased_movie_does_not_take_a_slot_from_a_released_one():
+    # Plex sorts the unreleased one first; the extra fetch leaves room for the others.
+    section = _Section(
+        "Movies",
+        "movie",
+        [_movie("soon", -10), _movie("r1", 2), _movie("r2", 9), _movie("r3", 20)],
+    )
+
+    posters = _plex([section]).get_movie_posters(limit=2)
+
+    assert posters == ["proxy:/thumb/r1", "proxy:/thumb/r2"]
 
 
 class _Recorder:
@@ -152,7 +203,7 @@ def _get(client, code):
 
 def test_a_restricted_invite_gets_only_its_own_libraries(client, route, invites):
     assert _get(client, "RESTRICT1") == ["poster-Plex-Documentaries+Movies-1"]
-    assert _Recorder.calls == [("Plex", 30, frozenset({"Movies", "Documentaries"}))]
+    assert _Recorder.calls == [("Plex", 60, frozenset({"Movies", "Documentaries"}))]
 
 
 def test_an_unrestricted_invite_gets_the_servers_enabled_libraries(
@@ -160,7 +211,7 @@ def test_an_unrestricted_invite_gets_the_servers_enabled_libraries(
 ):
     assert _get(client, "OPENINV1") == ["poster-Plex-Animation+Documentaries+Movies-1"]
     assert _Recorder.calls == [
-        ("Plex", 30, frozenset({"Movies", "Animation", "Documentaries"}))
+        ("Plex", 60, frozenset({"Movies", "Animation", "Documentaries"}))
     ]
 
 
@@ -174,7 +225,7 @@ def test_no_code_gets_the_servers_enabled_libraries_when_the_source_is_a_server(
         "poster-Plex-Animation+Documentaries+Movies-1"
     ]
     assert _Recorder.calls == [
-        ("Plex", 30, frozenset({"Movies", "Animation", "Documentaries"}))
+        ("Plex", 60, frozenset({"Movies", "Animation", "Documentaries"}))
     ]
 
 
@@ -216,10 +267,10 @@ def test_the_cache_key_is_per_server_and_library_set():
     assert key.startswith("cinema_posters:1:")
 
 
-def test_the_route_asks_for_thirty_posters(client, route, invites):
+def test_the_route_asks_for_sixty_posters(client, route, invites):
     _get(client, "OPENINV1")
 
-    assert _Recorder.calls[0][1] == 30
+    assert _Recorder.calls[0][1] == 60
 
 
 @pytest.mark.parametrize("cls_name", ["JellyfinClient", "EmbyClient"])
@@ -231,7 +282,8 @@ def test_jellyfin_and_emby_accept_the_library_scope(app, cls_name):
     client.url = "http://media.local"
     client.token = "k"
     client.server_id = None
-    asked = []
+    asked: list[tuple[str, Any]] = []
+    sorts: list[tuple[Any, Any]] = []
 
     def get(path, params=None, **_kw):
         params = params or {}
@@ -246,12 +298,15 @@ def test_jellyfin_and_emby_accept_the_library_scope(app, cls_name):
                     ]
                 }
             )
+        sorts.append((params.get("SortBy"), params.get("SortOrder")))
         parent = params.get("ParentId", "all")
         return SimpleNamespace(
             json=lambda: {
                 "Items": [
-                    {"Id": f"{parent}-old", "DateCreated": "2026-12-01T00:00:00Z"},
-                    {"Id": f"{parent}-new", "DateCreated": "2026-12-09T00:00:00Z"},
+                    {"Id": f"{parent}-old", "PremiereDate": "2020-01-01T00:00:00Z"},
+                    {"Id": f"{parent}-new", "PremiereDate": "2024-06-01T00:00:00Z"},
+                    {"Id": f"{parent}-undated"},
+                    {"Id": f"{parent}-future", "PremiereDate": "2999-01-01T00:00:00Z"},
                 ]
             }
         )
@@ -261,14 +316,19 @@ def test_jellyfin_and_emby_accept_the_library_scope(app, cls_name):
         everything = client.get_movie_posters(limit=5)
         scoped = client.get_movie_posters(limit=5, library_names={"movies", "DOCS"})
 
-    # Unscoped: one request with no ParentId, both items.
+    # Newest release first, asked of the server.
+    assert set(sorts) == {("PremiereDate", "Descending")}
+    # Unscoped: one request with no ParentId; undated and unreleased left out.
     assert len(everything) == 2
     assert ("/Items", None) in asked
-    # Scoped: one request per picked library only (Kids is not asked), both items each.
+    # Scoped: one request per picked library only (Kids is not asked), two items each.
     parents = [p for path, p in asked if path == "/Items" and p]
     assert sorted(parents) == ["f1", "f3"]
     assert len(scoped) == 4
     assert scoped != everything
+    for url in everything + scoped:
+        assert "undated" not in url
+        assert "future" not in url
 
 
 def _disabled_library_setup():
@@ -304,8 +364,8 @@ def plex_with_a_disabled_library(app, session, monkeypatch):
     of Wizarr. Archive holds the newest movie, so a leak would show first."""
     app.config.pop("POSTER_CACHE", None)
     sections = [
-        _Section("Movies", "movie", [_movie("m-1", 5)]),
-        _Section("Archive", "movie", [_movie("archive-secret", 28)]),
+        _Section("Movies", "movie", [_movie("m-1", 50)]),
+        _Section("Archive", "movie", [_movie("archive-secret", 1)]),
     ]
     monkeypatch.setattr(
         "app.services.media.service.get_client_for_media_server",

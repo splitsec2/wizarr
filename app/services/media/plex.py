@@ -1,3 +1,4 @@
+import datetime
 import logging
 import re
 import threading
@@ -590,16 +591,19 @@ class PlexClient(MediaClient):
     def get_movie_posters(
         self, limit: int = 10, library_names: Collection[str] | None = None
     ) -> list[str]:
-        """Get poster URLs of the newest movies, for background display.
+        """Get poster URLs of the newest *released* movies, for background display.
 
-        Each selected movie library gives its newest *limit* movies and the
-        result is the newest *limit* of all of them by ``addedAt``, so one library
-        cannot fill the list. ``library_names`` picks the libraries (case does not
-        matter); ``None`` means every movie library.
+        Each selected movie library gives its *limit* most recently released movies
+        (``originallyAvailableAt``, newest first) and the result is the newest
+        *limit* of all of them by that date, so one library cannot fill the list.
+        A movie with no release date, or one that is not released yet, is left
+        out. ``library_names`` picks the libraries (case does not matter);
+        ``None`` means every movie library.
         """
         if not self.url:
             return []
 
+        today = datetime.datetime.now(datetime.UTC).date()
         found: list[dict] = []
         try:
             for library in self.server.library.sections():
@@ -609,17 +613,22 @@ class PlexClient(MediaClient):
                     library.title, library_names
                 ):
                     continue
-                for movie in library.recentlyAdded(maxresults=limit)[:limit]:
+                # Ask for twice as many: movies with no date or a future date are
+                # skipped below, and an undated movie must not take a slot.
+                movies = library.search(
+                    sort="originallyAvailableAt:desc", maxresults=limit * 2
+                )
+                for movie in movies[: limit * 2]:
+                    released = getattr(movie, "originallyAvailableAt", None)
+                    if released is None or released.date() > today:
+                        continue
                     poster_url = self._small_image_url(self._poster_key(movie))
                     if not poster_url:
                         continue
-                    added_at = None
-                    with suppress(Exception):
-                        # plexapi gives a naive datetime; mark it UTC as the
-                        # widget does, and leave an aware one as it is.
-                        stamp = movie.addedAt
-                        added_at = stamp.isoformat() + ("" if stamp.tzinfo else "Z")
-                    found.append({"thumb": poster_url, "added_at": added_at})
+                    # newest_first sorts on "added_at"; here it holds the release date
+                    found.append(
+                        {"thumb": poster_url, "added_at": released.isoformat()}
+                    )
         except Exception as e:
             # Log error but don't break the login process
             logging.warning(f"Failed to fetch movie posters: {e}")

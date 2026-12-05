@@ -442,7 +442,12 @@ def _poster_client(cls):
     client.token = JELLYFIN_EMBY_ADMIN_KEY
     client.server_id = 1
     client.get = lambda endpoint, params=None: _FakeItemsResponse(
-        {"Items": [{"Id": "movie-1"}, {"Id": "movie-2"}]}
+        {
+            "Items": [
+                {"Id": "movie-1", "PremiereDate": "2020-01-01T00:00:00Z"},
+                {"Id": "movie-2", "PremiereDate": "2020-01-01T00:00:00Z"},
+            ]
+        }
     )
     return client
 
@@ -476,7 +481,9 @@ def test_movie_posters_query_is_recursive(app, cls):
 
     def fake_get(endpoint, params=None):
         captured["params"] = params or {}
-        return _FakeItemsResponse({"Items": [{"Id": "movie-1"}]})
+        return _FakeItemsResponse(
+            {"Items": [{"Id": "movie-1", "PremiereDate": "2020-01-01T00:00:00Z"}]}
+        )
 
     client = _poster_client(cls)
     client.get = fake_get
