@@ -13,8 +13,16 @@ these icons; that would replace icon_rows, which is all the template reads.
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, cast
 
+from app.models import Settings
+
 if TYPE_CHECKING:
     from app.models import MediaServer
+
+# Settings > General "Join Page Posters" (cinema_posters_source): any choice but
+# "icons" (Icons only) puts poster rows over the icons; the route picks the server.
+SOURCE_KEY = "cinema_posters_source"
+ICONS = "icons"
+POSTERS = "posters"
 
 VIDEO = "video"
 MUSIC = "music"
@@ -81,3 +89,24 @@ def icon_rows(kinds: list[str]) -> list[list[str]]:
         rotated = cycle[shift:] + cycle[:shift]
         rows.append([rotated[i % len(rotated)] for i in range(PER_ROW)])
     return rows
+
+
+def background_mode() -> str:
+    """ICONS when "Join Page Posters" is "Icons only", POSTERS for any other choice."""
+    row = Settings.query.filter_by(key=SOURCE_KEY).first()
+    value = (row.value or "").strip().lower() if row else ""
+    return ICONS if value == ICONS else POSTERS
+
+
+def poster_code(invitation=None, code: str | None = None) -> str | None:
+    """The invite code to ask /cinema-posters with, or None when the page shows icons.
+
+    None when the setting is "Icons only" (so no page calls /cinema-posters) or when the
+    page has no invite code. With any other choice, the template still draws the icon rows
+    and swaps them out only once a poster has loaded, so a failed fetch, an empty
+    answer or a poster that will not load leaves the icons, never empty tiles."""
+    if background_mode() != POSTERS:
+        return None
+    if invitation is not None:
+        return cast("str | None", invitation.code) or None
+    return code or None
