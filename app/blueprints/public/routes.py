@@ -17,7 +17,14 @@ from flask import (
 from flask_babel import gettext as _
 
 from app.extensions import db, limiter
-from app.models import Invitation, MediaServer, Settings, User, invitation_servers
+from app.models import (
+    Invitation,
+    Library,
+    MediaServer,
+    Settings,
+    User,
+    invitation_servers,
+)
 from app.services import plex_join
 from app.services.invites import (
     claim_invitation,
@@ -430,6 +437,46 @@ def _cinema_poster_servers(code: str | None) -> list[MediaServer]:
     return [first] if first else []
 
 
+# Posters the join page gets, newest first. The page repeats them to fill its rows.
+POSTER_COUNT = 30
+
+
+def _poster_library_names(server: MediaServer, code: str | None) -> frozenset[str]:
+    """The libraries of ``server`` that the join page may take posters from.
+
+    Never a library that is left out of Wizarr: the set is the invite's picks on
+    this server that are enabled, or, when the invite picked none (an
+    unrestricted invite), no code, or a code that matches no invite, the
+    server's enabled libraries. These are the libraries a join grants, as
+    ``invited_library_names`` gives the wizard widget.
+    """
+    enabled = frozenset(
+        library.name
+        for library in Library.query.filter_by(server_id=server.id, enabled=True)
+    )
+    if not code:
+        return enabled
+    invitation = Invitation.query.filter(
+        db.func.lower(Invitation.code) == code.lower()
+    ).first()
+    if invitation is None:
+        return enabled
+    picked = frozenset(
+        library.name
+        for library in invitation.libraries
+        if library.server_id == server.id
+    )
+    return picked & enabled if picked else enabled
+
+
+def _poster_cache_key(server: MediaServer, names: frozenset[str]) -> str:
+    """Cache key of one server and one library set, so invites with different
+    libraries never share a list."""
+    return f"cinema_posters:{server.id}:" + "|".join(
+        sorted(n.casefold() for n in names)
+    )
+
+
 @public_bp.route("/cinema-posters")
 def cinema_posters():
     """Get movie poster URLs for cinema background display."""
@@ -444,8 +491,12 @@ def cinema_posters():
         cache = current_app.config.setdefault("POSTER_CACHE", {})
 
         for server in _cinema_poster_servers(request.args.get("code")):
-            # Keyed per server so one server's posters are never served for another
-            cache_key = f"cinema_posters:{server.id}"
+            # Keyed per server and library set, so one invite's posters are never
+            # served for an invite with other libraries
+            names = _poster_library_names(server, request.args.get("code"))
+            if not names:
+                continue  # every library of this server is left out of Wizarr
+            cache_key = _poster_cache_key(server, names)
             cached_entry = cache.get(cache_key)
             if (
                 cached_entry
@@ -457,7 +508,9 @@ def cinema_posters():
             if not hasattr(client, "get_movie_posters"):
                 continue
 
-            poster_urls = client.get_movie_posters(limit=80)
+            poster_urls = client.get_movie_posters(
+                limit=POSTER_COUNT, library_names=names
+            )
             cache[cache_key] = {"data": poster_urls, "timestamp": time.time()}
             return jsonify(poster_urls)
 
