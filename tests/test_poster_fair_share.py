@@ -7,7 +7,7 @@ count, and a film that is in two libraries counts once.
 
 import datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -208,3 +208,86 @@ def test_jellyfin_and_emby_share_equally_and_refill(app, cls_name):
     ids = sorted(p.split("/Items/")[1].split("/")[0] for p in posters)
     # Share 3 each; Small has only 2, so Big fills the sixth slot with its 4th newest.
     assert ids == sorted(["small1", "small2", "big28", "big27", "big26", "big25"])
+
+
+def test_fair_share_ends_and_respects_the_count_on_any_shelves():
+    """No input makes it loop, return too many, or return a film twice."""
+    import random
+
+    rng = random.Random(12)
+    for _ in range(300):
+        shelves = [
+            [
+                {"k": rng.randrange(40), "d": rng.randrange(1000)}
+                for _ in range(rng.randrange(0, 60))
+            ]
+            for _ in range(rng.randrange(0, 9))
+        ]
+        shelves = [sorted(s, key=lambda i: i["d"], reverse=True) for s in shelves]
+        limit = rng.choice([0, 1, 2, 7, 30, 90])
+
+        out = fair_share(shelves, limit, lambda i: i["k"], lambda i: i["d"])
+
+        assert len(out) <= limit
+        assert len({i["k"] for i in out}) == len(out)
+        distinct = {i["k"] for s in shelves for i in s}
+        assert len(out) == min(limit, len(distinct)) or not shelves
+
+
+def test_plex_posters_do_not_ask_the_server_again_for_every_movie():
+    """plexapi fetches a whole movie when a listing has no value for a field.
+
+    Without a release date, a year or a poster, reading the field made one request
+    per movie, one after the other. With 90 films per library on a slow server
+    that is the time a poster request could spend, so the list must not trigger it.
+    """
+    from xml.etree.ElementTree import Element
+
+    from plexapi.video import Movie
+
+    reloads: list[str] = []
+
+    def fake_reload(self, *args, **kwargs):
+        reloads.append(self.title)
+        return self
+
+    server = SimpleNamespace(_baseurl="http://plex.local", _token="t")
+
+    def listed(i, dated=True, thumb=True):
+        attrs = {"ratingKey": str(i), "key": f"/library/metadata/{i}", "title": f"M{i}"}
+        attrs["guid"] = f"local://{i}"  # no year either, so the title/year key is used
+        if dated:
+            attrs["originallyAvailableAt"] = "2020-01-01"
+        if thumb:
+            attrs["thumb"] = f"/library/metadata/{i}/thumb/1"
+        return Movie(
+            cast(Any, server), Element("Video", attrs), "/library/sections/1/all"
+        )
+
+    movies = [
+        listed(1),
+        listed(2, dated=False),
+        listed(3, dated=False),
+        listed(4, thumb=False),
+    ]
+
+    class _Section:
+        title = "Movies"
+        type = "movie"
+
+        def search(self, sort=None, maxresults=None):
+            return movies
+
+    client = _plex([_Section()])
+    client._poster_key = PlexClient._poster_key
+    original = Movie._reload
+    Movie._reload = fake_reload  # type: ignore[method-assign]
+    try:
+        posters = client.get_movie_posters(limit=10)
+    finally:
+        Movie._reload = original  # type: ignore[method-assign]
+
+    assert reloads == []
+    # Dated, with a poster: only the first. Undated ones are left out, and one
+    # without a poster has nothing to show.
+    assert posters == ["/library/metadata/1/thumb/1"]

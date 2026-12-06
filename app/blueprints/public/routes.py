@@ -1,3 +1,6 @@
+import logging
+import threading
+import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -479,18 +482,65 @@ def _poster_cache_key(server: MediaServer, names: frozenset[str]) -> str:
     )
 
 
+# The whole poster fetch gets this many seconds. Wizarr runs one worker with a few
+# threads, so a request that waits on a slow media server holds a thread, and four of
+# them stop every page. After the budget the route answers [] (the page keeps its
+# icons) and the fetch finishes in the background; its late answer is cached for the
+# next page.
+POSTER_FETCH_BUDGET = 5.0
+# A fetch that failed, ran out of budget or found nothing is remembered this long, so
+# the next page loads do not start it again. A good answer is kept 30 minutes.
+POSTER_FAILURE_TTL = 60
+POSTER_CACHE_TTL = 1800
+_poster_inflight: set[str] = set()
+_poster_inflight_lock = threading.Lock()
+
+
+class _PosterFetch:
+    """One poster fetch: its answer and the signal that it is over."""
+
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+        self.done = threading.Event()
+
+
+def _run_poster_fetch(app, client, names, cache, cache_key, fetch) -> None:
+    """Worker: ask the media server for posters and cache what comes back.
+
+    Runs in its own thread so the request can stop waiting. The cache is filled
+    whether or not a request is still waiting, and a late answer replaces the
+    short "gave nothing" entry the request left behind.
+    """
+    urls: list[str] = []
+    try:
+        with app.app_context():
+            urls = list(
+                client.get_movie_posters(limit=POSTER_COUNT, library_names=names)
+            )
+    except Exception as e:
+        logging.warning(f"Failed to fetch cinema posters: {e}")
+    finally:
+        ttl = POSTER_CACHE_TTL if urls else POSTER_FAILURE_TTL
+        with _poster_inflight_lock:
+            cache[cache_key] = {"data": urls, "timestamp": time.time(), "ttl": ttl}
+            _poster_inflight.discard(cache_key)
+        fetch.urls = urls
+        fetch.done.set()
+
+
 @public_bp.route("/cinema-posters")
 def cinema_posters():
-    """Get movie poster URLs for cinema background display."""
+    """Get movie poster URLs for cinema background display.
+
+    Never takes longer than ``POSTER_FETCH_BUDGET`` seconds: a slow or hung media
+    server gives ``[]`` and the page keeps its icon rows.
+    """
     try:
-        import time
-
-        from flask import current_app
-
         from app.services.media.service import get_client_for_media_server
 
-        cache_duration = 1800  # 30 minutes
+        app = current_app.app_context().app  # the real app, for the worker thread
         cache = current_app.config.setdefault("POSTER_CACHE", {})
+        deadline = time.monotonic() + POSTER_FETCH_BUDGET
 
         for server in _cinema_poster_servers(request.args.get("code")):
             # Keyed per server and library set, so one invite's posters are never
@@ -500,9 +550,8 @@ def cinema_posters():
                 continue  # every library of this server is left out of Wizarr
             cache_key = _poster_cache_key(server, names)
             cached_entry = cache.get(cache_key)
-            if (
-                cached_entry
-                and (time.time() - cached_entry["timestamp"]) < cache_duration
+            if cached_entry and (time.time() - cached_entry["timestamp"]) < (
+                cached_entry.get("ttl", POSTER_CACHE_TTL)
             ):
                 return jsonify(cached_entry["data"])
 
@@ -510,17 +559,37 @@ def cinema_posters():
             if not hasattr(client, "get_movie_posters"):
                 continue
 
-            poster_urls = client.get_movie_posters(
-                limit=POSTER_COUNT, library_names=names
-            )
-            cache[cache_key] = {"data": poster_urls, "timestamp": time.time()}
-            return jsonify(poster_urls)
+            with _poster_inflight_lock:
+                if cache_key in _poster_inflight:
+                    return jsonify([])  # one is already running; do not pile up
+                _poster_inflight.add(cache_key)
+            fetch = _PosterFetch()
+            threading.Thread(
+                target=_run_poster_fetch,
+                args=(app, client, names, cache, cache_key, fetch),
+                name="cinema-posters",
+                daemon=True,
+            ).start()
+            if not fetch.done.wait(max(0.0, deadline - time.monotonic())):
+                # Out of budget: answer [] now, and do not start this again at once.
+                # The worker may have finished a moment ago; its answer then stays.
+                with _poster_inflight_lock:
+                    if cache_key in _poster_inflight:
+                        cache[cache_key] = {
+                            "data": [],
+                            "timestamp": time.time(),
+                            "ttl": POSTER_FAILURE_TTL,
+                        }
+                logging.warning(
+                    f"Cinema posters for server {server.id} took more than "
+                    f"{POSTER_FETCH_BUDGET:g}s; the page keeps its icons"
+                )
+                return jsonify([])
+            return jsonify(fetch.urls)
 
         return jsonify([])
 
     except Exception as e:
-        import logging
-
         logging.warning(f"Failed to fetch cinema posters: {e}")
         return jsonify([])
 

@@ -77,6 +77,20 @@ _plex_accounts: TTLCache = TTLCache(maxsize=_CACHE_MAX_ENTRIES, ttl=_CONNECTION_
 _plex_user_lists: TTLCache = TTLCache(maxsize=_CACHE_MAX_ENTRIES, ttl=_USER_LIST_TTL)
 
 
+def _without_reload(item):
+    """Stop plexapi from asking the server for *item* again when a field is empty.
+
+    A movie from a library listing is a partial object: reading an attribute it
+    has no value for (no release date, no poster, no year) makes plexapi fetch
+    the whole movie over HTTP, one request per movie and one after the other.
+    The poster list only reads what the listing already holds.
+    """
+    # plexapi keeps the switch in the instance dict; this is the same as setting
+    # ``item._autoReload = False``.
+    vars(item)["_autoReload"] = False
+    return item
+
+
 def _get_plex_server(url: str | None, token: str | None) -> PlexServer:
     """Return a connected PlexServer for (url, token). Use the cache if possible."""
     key = (url, token)
@@ -627,6 +641,7 @@ class PlexClient(MediaClient):
                 )
                 shelf: list[dict] = []
                 for movie in movies[: limit * 2]:
+                    _without_reload(movie)
                     released = getattr(movie, "originallyAvailableAt", None)
                     if released is None or released.date() > today:
                         continue
