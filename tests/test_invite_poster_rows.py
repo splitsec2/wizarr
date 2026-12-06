@@ -56,8 +56,26 @@ def test_a_long_list_gives_every_row_its_own_slice():
     assert sorted(flat) == list(range(60))
 
 
+def test_ninety_posters_give_rows_of_23_23_22_22_with_none_left_over():
+    rows = _slices(90)
+
+    assert [len(row) for row in rows] == [23, 23, 22, 22]
+    flat = [i for row in rows for i in row]
+    assert sorted(flat) == list(range(90))
+
+
+@pytest.mark.parametrize("count", [56, 57, 58, 59, 61, 89, 90, 91, 100])
+def test_the_rows_differ_by_at_most_one_poster_and_share_none(count):
+    rows = _slices(count)
+
+    lengths = [len(row) for row in rows]
+    assert max(lengths) - min(lengths) <= 1
+    flat = [i for row in rows for i in row]
+    assert sorted(flat) == list(range(count))
+
+
 def test_a_long_row_repeats_nothing_within_itself():
-    for row in _slices(60):
+    for row in _slices(90):
         assert len(set(row)) == len(row)
 
 
@@ -88,13 +106,13 @@ def _ordered(count: int) -> list[int]:
 
 
 def test_shuffling_keeps_every_poster_once():
-    out = _node(f"shuffled({_ordered(60)}, random)")
+    out = _node(f"shuffled({_ordered(90)}, random)")
 
-    assert sorted(out) == _ordered(60)
+    assert sorted(out) == _ordered(90)
 
 
 def test_shuffling_changes_the_order():
-    assert _node(f"shuffled({_ordered(60)}, random)") != _ordered(60)
+    assert _node(f"shuffled({_ordered(90)}, random)") != _ordered(90)
 
 
 def test_shuffling_leaves_the_list_it_was_given_alone():
@@ -106,9 +124,9 @@ def test_shuffling_leaves_the_list_it_was_given_alone():
 
 
 def test_a_different_random_sequence_gives_a_different_order():
-    first = _node(f"shuffled({_ordered(60)}, random)")
+    first = _node(f"shuffled({_ordered(90)}, random)")
     second = _node(
-        f"(function () {{ random(); random(); return shuffled({_ordered(60)}, random); }})()"
+        f"(function () {{ random(); random(); return shuffled({_ordered(90)}, random); }})()"
     )
 
     assert first != second
@@ -121,7 +139,7 @@ def test_short_lists_shuffle_without_error():
 
 def test_shuffled_rows_are_not_bands_of_consecutive_release_dates():
     """The list is newest first; after the shuffle no row is a run of neighbours."""
-    posters = _ordered(60)
+    posters = _ordered(90)
     out = _node(
         f"(function () {{ var order = shuffled({posters}, random);"
         f" return rowSlices(order.length, {ROWS}).map(function (r) "
@@ -139,3 +157,7 @@ def test_the_page_shuffles_the_list_before_it_cuts_the_rows():
     source = TEMPLATE.read_text()
 
     assert "show(shuffled(loaded, Math.random))" in source
+
+
+def test_the_page_takes_up_to_ninety_posters():
+    assert "MAX = 90" in TEMPLATE.read_text()

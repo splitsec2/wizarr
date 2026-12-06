@@ -209,7 +209,7 @@ def _get(client, code):
 
 def test_a_restricted_invite_gets_only_its_own_libraries(client, route, invites):
     assert _get(client, "RESTRICT1") == ["poster-Plex-Documentaries+Movies-1"]
-    assert _Recorder.calls == [("Plex", 60, frozenset({"Movies", "Documentaries"}))]
+    assert _Recorder.calls == [("Plex", 90, frozenset({"Movies", "Documentaries"}))]
 
 
 def test_an_unrestricted_invite_gets_the_servers_enabled_libraries(
@@ -217,7 +217,7 @@ def test_an_unrestricted_invite_gets_the_servers_enabled_libraries(
 ):
     assert _get(client, "OPENINV1") == ["poster-Plex-Animation+Documentaries+Movies-1"]
     assert _Recorder.calls == [
-        ("Plex", 60, frozenset({"Movies", "Animation", "Documentaries"}))
+        ("Plex", 90, frozenset({"Movies", "Animation", "Documentaries"}))
     ]
 
 
@@ -231,7 +231,7 @@ def test_no_code_gets_the_servers_enabled_libraries_when_the_source_is_a_server(
         "poster-Plex-Animation+Documentaries+Movies-1"
     ]
     assert _Recorder.calls == [
-        ("Plex", 60, frozenset({"Movies", "Animation", "Documentaries"}))
+        ("Plex", 90, frozenset({"Movies", "Animation", "Documentaries"}))
     ]
 
 
@@ -273,10 +273,10 @@ def test_the_cache_key_is_per_server_and_library_set():
     assert key.startswith("cinema_posters:1:")
 
 
-def test_the_route_asks_for_sixty_posters(client, route, invites):
+def test_the_route_asks_for_ninety_posters(client, route, invites):
     _get(client, "OPENINV1")
 
-    assert _Recorder.calls[0][1] == 60
+    assert _Recorder.calls[0][1] == 90
 
 
 @pytest.mark.parametrize("cls_name", ["JellyfinClient", "EmbyClient"])
