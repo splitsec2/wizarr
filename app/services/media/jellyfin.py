@@ -19,7 +19,7 @@ from .client_base import (
     register_media_client,
 )
 from .utils import (
-    first_of_each_film,
+    fair_share,
     library_name_selected,
     newest_first,
     provider_film_key,
@@ -743,9 +743,10 @@ class JellyfinClient(RestApiMixin):
         """Get movie poster URLs for background display.
 
         ``library_names`` picks the libraries (case does not matter): each gives
-        its most recently released movies and the result is the newest *limit* of
-        all of them by premiere date. A film in more than one library counts once.
-        ``None`` means every library.
+        its newest *limit* / n movies by premiere date (n is the number of
+        libraries), a short library is refilled from the others, and a film in
+        more than one library counts once. At most *limit* come back. ``None``
+        means every library.
         """
         poster_urls = []
         try:
@@ -760,7 +761,9 @@ class JellyfinClient(RestApiMixin):
                 if library_names is None
                 else list(self._library_folder_ids(library_names))
             )
-            items: list[dict] = []
+            # Newest release first; no premiere date, or one in the future, is skipped.
+            today = datetime.datetime.now(datetime.UTC).date().isoformat()
+            shelves: list[list[dict]] = []
             for folder_id in folders:
                 params = {
                     "IncludeItemTypes": "Movie",
@@ -773,19 +776,19 @@ class JellyfinClient(RestApiMixin):
                 }
                 if folder_id:
                     params["ParentId"] = folder_id
-                items.extend(
-                    self.get("/Items", params=params).json().get("Items") or []
+                found = self.get("/Items", params=params).json().get("Items") or []
+                shelves.append(
+                    [
+                        i
+                        for i in found
+                        if "" < (i.get("PremiereDate") or "")[:10] <= today
+                    ]
                 )
-            # Newest release first; no premiere date, or one in the future, is skipped.
-            today = datetime.datetime.now(datetime.UTC).date().isoformat()
-            items = [
-                i for i in items if "" < (i.get("PremiereDate") or "")[:10] <= today
-            ]
-            if library_names is not None:
-                items.sort(key=lambda item: item["PremiereDate"], reverse=True)
-            # One poster per film (the same film in two libraries, HD and 4K, keeps
-            # its newest copy); the dedupe comes before the loop takes *limit*.
-            items = first_of_each_film(items, provider_film_key)
+            # Each library gives an equal share of the newest films, a short one is
+            # refilled from the others, and a film in two libraries counts once.
+            items = fair_share(
+                shelves, limit, provider_film_key, lambda i: i["PremiereDate"]
+            )
             response = {"Items": items}
 
             if response.get("Items"):

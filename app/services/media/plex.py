@@ -28,7 +28,7 @@ from .client_base import (
 )
 from .plex_custom import accept_invite_v2, update_shared_server
 from .utils import (
-    first_of_each_film,
+    fair_share,
     library_name_selected,
     newest_first,
     plex_film_key,
@@ -596,21 +596,21 @@ class PlexClient(MediaClient):
     def get_movie_posters(
         self, limit: int = 10, library_names: Collection[str] | None = None
     ) -> list[str]:
-        """Get poster URLs of the newest *released* movies, for background display.
+        """Get poster URLs of released movies, for background display.
 
-        Each selected movie library gives its *limit* most recently released movies
-        (``originallyAvailableAt``, newest first) and the result is the newest
-        *limit* of all of them by that date, so one library cannot fill the list.
-        A movie with no release date, or one that is not released yet, is left
-        out. A film in more than one library counts once. ``library_names``
-        picks the libraries (case does not matter); ``None`` means every movie
-        library.
+        Each selected movie library gives its newest *limit* / n movies by release
+        date (``originallyAvailableAt``; n is the number of libraries), and a
+        library that runs short is refilled from the others' next-newest. A film
+        that is in more than one library counts once, with its newest copy. A movie
+        with no release date, or one that is not released yet, is left out. At
+        most *limit* posters come back. ``library_names`` picks the libraries (case
+        does not matter); ``None`` means every movie library.
         """
         if not self.url:
             return []
 
         today = datetime.datetime.now(datetime.UTC).date()
-        found: list[dict] = []
+        shelves: list[list[dict]] = []
         try:
             for library in self.server.library.sections():
                 if library.type != "movie":
@@ -619,11 +619,13 @@ class PlexClient(MediaClient):
                     library.title, library_names
                 ):
                     continue
-                # Ask for twice as many: movies with no date or a future date are
-                # skipped below, and an undated movie must not take a slot.
+                # Ask for twice as many as the page needs: a library may have to
+                # fill in for a short one, and undated, unreleased and duplicate
+                # movies are dropped below.
                 movies = library.search(
                     sort="originallyAvailableAt:desc", maxresults=limit * 2
                 )
+                shelf: list[dict] = []
                 for movie in movies[: limit * 2]:
                     released = getattr(movie, "originallyAvailableAt", None)
                     if released is None or released.date() > today:
@@ -631,23 +633,21 @@ class PlexClient(MediaClient):
                     poster_url = self._small_image_url(self._poster_key(movie))
                     if not poster_url:
                         continue
-                    # newest_first sorts on "added_at"; here it holds the release date
-                    found.append(
+                    shelf.append(
                         {
                             "thumb": poster_url,
-                            "added_at": released.isoformat(),
+                            "released": released.isoformat(),
                             "film": plex_film_key(movie),
                         }
                     )
+                shelves.append(shelf)
         except Exception as e:
             # Log error but don't break the login process
             logging.warning(f"Failed to fetch movie posters: {e}")
 
+        films = fair_share(shelves, limit, lambda i: i["film"], lambda i: i["released"])
         # Generate secure proxy URLs with opaque tokens
-        # One poster per film: a film in two libraries (HD and 4K) keeps its
-        # newest copy, and the dedupe comes before the count so the list stays full.
-        films = first_of_each_film(newest_first(found, len(found)), lambda i: i["film"])
-        return [self.generate_image_proxy_url(item["thumb"]) for item in films[:limit]]
+        return [self.generate_image_proxy_url(item["thumb"]) for item in films]
 
     def get_recent_items(
         self,

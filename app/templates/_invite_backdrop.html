@@ -112,15 +112,16 @@
     <div class="invite-posters-shade"></div>
   </div>
   <style>
-      .invite-posters { opacity: 0.95; }
-      /* Posters near full colour under a light green tint. A soft-edged dark column
+      /* Posters under a light green tint. A soft-edged dark column
          sits behind the heading and the card, only as dark as the text needs
-         (4.5:1, 3:1 for the large heading, over the brightest poster). The shell's own
+         (4.5:1, 3:1 for the large heading, over all-white and over high-contrast
+         posters), the lightest that holds: 0.69 on a desktop, 0.5 on a phone where the
+         posters are fainter. The shell's own
          green overlay (.invite-overlay) is switched off while posters show; with icons
          it is untouched. */
       .invite-posters-on .invite-overlay { opacity: 0; }
       .invite-posters-shade {
-          --shade: 0.78;
+          --shade: 0.69;
           position: absolute;
           inset: 0;
           pointer-events: none;
@@ -143,6 +144,9 @@
       .invite-posters-on h2,
       .invite-posters-on p { text-shadow: 0 1px 6px rgba(0, 18, 11, 0.6); }
       .invite-posters-row {
+          /* The posters are 60% opaque, 30% on a phone. The opacity sits on the rows
+             and not on the layer, so the dark column keeps the strength it is set to. */
+          opacity: 0.6;
           position: absolute;
           display: flex;
           align-items: center;
@@ -167,6 +171,8 @@
           /* The card fills the width on a phone, so the column does too; the top and
              bottom strips keep recognizable posters. */
           .invite-posters-shade::after { top: 13%; bottom: 13%; }
+          .invite-posters-row { opacity: 0.3; }
+          .invite-posters-shade { --shade: 0.5; }
           .invite-poster { width: 5rem; height: 7rem; margin-right: 0.75rem; }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -177,7 +183,7 @@
       (function () {
           var layer = document.getElementById("invite-posters");
           if (!layer) return;
-          var COPIES = 5, MAX = 60, IMAGE_TIMEOUT_MS = 4000;
+          var COPIES = 5, MAX = 90, IMAGE_TIMEOUT_MS = 4000, REFERENCE_TILES = 15;
 
           // Resolves with the url if the image loads, otherwise with null.
           function load(url) {
@@ -195,18 +201,21 @@
           /* rows:start */
           // Which posters each row shows, in order, as indexes into the list.
           // A row on a 1792px screen shows about 13 posters, so with at least 14 for
-          // every row (56 or more in all) each row gets its own quarter and no poster
-          // appears twice on screen. With a shorter list every row uses the whole list,
-          // each starting at a different place, and a poster can appear in more than
-          // one row; with fewer than 14 it repeats within a row too. A row is never
-          // shorter than MIN_TILES, or the loop would leave a gap on a wide screen.
+          // every row (56 or more in all) each row gets its own part of the list, and
+          // no poster appears twice on screen. The parts differ by at most one
+          // poster: 90 posters give rows of 23, 23, 22 and 22. With a shorter list
+          // every row uses the whole list, each starting at a different place, and a
+          // poster can appear in more than one row; with fewer than 14 it repeats
+          // within a row too. A row is never shorter than MIN_TILES, or the loop
+          // would leave a gap on a wide screen.
           function rowSlices(count, rows) {
               var MIN_OWN = 14, MIN_TILES = 10, result = [];
               var own = count >= MIN_OWN * rows;
-              var per = own ? Math.floor(count / rows) : count;
-              var tiles = Math.max(per, MIN_TILES);
+              var base = Math.floor(count / rows), extra = count % rows;
               for (var r = 0; r < rows; r++) {
-                  var start = own ? r * per : Math.floor(r * count / rows);
+                  var per = own ? base + (r < extra ? 1 : 0) : count;
+                  var start = own ? r * base + Math.min(r, extra) : Math.floor(r * count / rows);
+                  var tiles = Math.max(per, MIN_TILES);
                   var row = [];
                   for (var i = 0; i < tiles; i++) row.push((start + i) % count);
                   result.push(row);
@@ -240,6 +249,11 @@
                       });
                   }
                   row.appendChild(frag);
+                  // One copy of the row is the distance it travels per cycle, so a
+                  // longer row would move faster. Scale the time to keep the pace
+                  // of a row of REFERENCE_TILES posters.
+                  var seconds = parseFloat(getComputedStyle(row).animationDuration);
+                  if (seconds > 0) row.style.animationDuration = seconds * slices[rowIndex].length / REFERENCE_TILES + "s";
               });
               layer.hidden = false;
               if (layer.parentElement) layer.parentElement.classList.add("invite-posters-on");

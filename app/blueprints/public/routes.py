@@ -437,9 +437,10 @@ def _cinema_poster_servers(code: str | None) -> list[MediaServer]:
     return [first] if first else []
 
 
-# Posters the join page gets, most recently released first. The page gives each of
-# its four rows its own quarter, so 60 means 15 different posters per row.
-POSTER_COUNT = 60
+# Posters the join page gets: each selected library gives an equal share of its
+# newest releases. The page shuffles them and gives each of its four rows its own
+# part, so 90 means 22 or 23 different posters per row.
+POSTER_COUNT = 90
 
 
 def _poster_library_names(server: MediaServer, code: str | None) -> frozenset[str]:

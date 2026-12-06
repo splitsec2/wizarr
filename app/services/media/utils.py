@@ -253,21 +253,44 @@ def newest_first(items: list[dict], limit: int) -> list[dict]:
     return sorted(items, key=_added_at_sort_key, reverse=True)[:limit]
 
 
-def first_of_each_film(items: list[dict], key) -> list[dict]:
-    """Keep the first of every film in *items*, in the order given.
+def fair_share(shelves: list[list], limit: int, key, released) -> list:
+    """Pick up to *limit* different films, an equal share from each library.
 
-    *key* names the film an item is. Items come newest release first, so the
-    newest copy of a film, for example its 4K version, keeps its slot and poster.
+    *shelves* holds one list per library, each newest release first; *key* names
+    the film an item is and *released* gives the date to compare. A film that is
+    in more than one library belongs to the library with its newest copy (the
+    first one on a tie). Each library then gives its newest ``ceil(limit / n)``
+    films. A library that runs short, because it is small or because its copy of
+    a film belongs to another library, has the shortfall refilled with the
+    next-newest films the other libraries have left. The result never exceeds
+    *limit*, and is newest release first.
     """
-    seen: set[str] = set()
-    kept: list[dict] = []
-    for item in items:
-        film = key(item)
-        if film in seen:
-            continue
-        seen.add(film)
-        kept.append(item)
-    return kept
+    owner: dict[str, tuple[int, object]] = {}
+    for index, shelf in enumerate(shelves):
+        for item in shelf:
+            film = key(item)
+            date = released(item)
+            if film not in owner or date > owner[film][1]:
+                owner[film] = (index, date)
+
+    kept: list[list] = []
+    for index, shelf in enumerate(shelves):
+        mine = []
+        for item in shelf:
+            film = key(item)
+            if owner[film][0] == index:
+                mine.append(item)
+                owner[film] = (-1, owner[film][1])  # a repeat inside one library
+        kept.append(mine)
+
+    share = -(-limit // len(shelves)) if shelves else 0
+    chosen = [item for mine in kept for item in mine[:share]]
+    if len(chosen) < limit:
+        spare = [item for mine in kept for item in mine[share:]]
+        spare.sort(key=released, reverse=True)
+        chosen.extend(spare[: limit - len(chosen)])
+    chosen.sort(key=released, reverse=True)
+    return chosen[:limit]
 
 
 def _title_year_key(title: object, year: object, fallback: object) -> str:
