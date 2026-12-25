@@ -22,7 +22,7 @@ from app.extensions import db, limiter
 from app.forms.admin import AccessAdminCreateForm, AdminCreateForm, AdminUpdateForm
 from app.forms.validators import USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH
 from app.models import AdminAccount, WebAuthnCredential
-from app.services import cloudflare_access
+from app.services import admin_identity, cloudflare_access
 
 admin_accounts_bp = Blueprint("admin_accounts", __name__, url_prefix="/settings/admins")
 
@@ -57,12 +57,12 @@ def _link_access_email(acc: AdminAccount, email: str | None, field) -> bool:
 
 def _username_from_email(email: str) -> str:
     """A free username built from the email's local part."""
-    base = re.sub(r"[^\w'.-]", "-", email.split("@", 1)[0])
+    base = re.sub(r"[^\w'.-]", "-", admin_identity.normalized(email.split("@", 1)[0]))
     if len(base) < USERNAME_MIN_LENGTH:
         base = f"{base}-admin"
     base = base[:USERNAME_MAX_LENGTH]
     name, n = base, 2
-    while AdminAccount.query.filter_by(username=name).first() is not None:
+    while admin_identity.accounts_named(name):
         suffix = f"-{n}"
         name = base[: USERNAME_MAX_LENGTH - len(suffix)] + suffix
         n += 1
@@ -93,14 +93,14 @@ def create_admin():
         return _create_access_admin()
     form = AdminCreateForm()
     if form.validate_on_submit():
-        if AdminAccount.query.filter_by(username=form.username.data).first():
+        if admin_identity.accounts_named(form.username.data):
             form.username.errors = [
                 *list(form.username.errors),
                 "Username already exists.",
             ]
         else:
             acc = AdminAccount()
-            acc.username = form.username.data
+            acc.username = admin_identity.normalized(form.username.data)
             acc.display_name = form.display_name.data or None
             if form.password.data:
                 acc.set_password(form.password.data)
@@ -135,15 +135,19 @@ def edit_admin(admin_id):
     acc = db.get_or_404(AdminAccount, admin_id)
     form = AdminUpdateForm(obj=acc)
     if form.validate_on_submit():
-        # Username uniqueness check
-        other = AdminAccount.query.filter_by(username=form.username.data).first()
-        if other and other.id != acc.id:
+        # Username uniqueness check, in any form (admin_identity). An account
+        # can keep its name when another account has the same name.
+        renamed = not admin_identity.same_name(form.username.data, acc.username)
+        others = [
+            a for a in admin_identity.accounts_named(form.username.data) if a != acc
+        ]
+        if renamed and others:
             form.username.errors = [
                 *list(form.username.errors),
                 "Username already taken",
             ]
         elif _link_access_email(acc, form.access_email.data, form.access_email):
-            acc.username = form.username.data
+            acc.username = admin_identity.normalized(form.username.data)
             acc.display_name = form.display_name.data or None
             if form.password.data:
                 acc.set_password(form.password.data)

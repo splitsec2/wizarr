@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import random
+import secrets
 import string
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -72,7 +72,10 @@ class NavidromeClient(RestApiMixin):
     def _generate_auth_params(self) -> dict[str, str]:
         """Authentication parameters for Subsonic API calls (salted hash)."""
         username, password = self._credentials()
-        salt = "".join(random.choices(string.ascii_letters + string.digits, k=6))
+        # A new salt for each request, from a CSPRNG so that it does not repeat
+        salt = "".join(
+            secrets.choice(string.ascii_letters + string.digits) for _ in range(16)
+        )
         token_hash = hashlib.md5((password + salt).encode()).hexdigest()  # noqa: S324  # Required by Subsonic API specification
         return {
             "u": username,

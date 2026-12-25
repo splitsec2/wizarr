@@ -311,6 +311,18 @@ def test_access_mode_adds_an_admin_by_email(client, session, access_mode, linked
     assert alex.password_hash is None
 
 
+def test_access_mode_username_differs_by_more_than_case(client, session, access_mode):
+    """Admin names are case-insensitive, so a new one may not differ only by case."""
+    _access_admin(username="Rob")
+    client.post(
+        "/settings/admins/create",
+        headers=_signed_in(client),
+        data={"access_email": "rob@other.example.com"},
+    )
+    added = AdminAccount.query.filter_by(external_id="rob@other.example.com").one()
+    assert added.username == "rob-2"
+
+
 def test_access_mode_refuses_an_email_already_linked(
     client, session, access_mode, linked_admin
 ):

@@ -22,9 +22,17 @@ class ServerResponseError(Exception):
 
 # Handle connection errors for both Plex and Jellyfin servers.
 def handle_connection_error(e: Exception, server_type: str) -> tuple[bool, str]:
+    # Remove the user info, query and fragment of each URL from the error
+    # text before the log lines and the message.
+    outbound.redact_exception(e)
     if isinstance(e, ServerResponseError):
         error_msg = str(e)
-        logging.error("%s check failed: %s → %s", server_type, e.url, e.status_code)
+        logging.error(
+            "%s check failed: %s → %s",
+            server_type,
+            outbound.redact_urls(str(e.url)),
+            e.status_code,
+        )
     elif isinstance(e, PlexApiException):
         # plexapi puts the body of the reply in the message. Show only the
         # status code, so that the admin never sees the body of a reply.
